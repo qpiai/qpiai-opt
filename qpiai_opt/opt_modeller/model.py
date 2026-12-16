@@ -86,6 +86,45 @@ _CONSTANT_EXPORT_ANCHOR = "__qpiai_constant_anchor"
 _DENSE_QP_CURVATURE_LIMIT = 256
 
 
+def _counted(method):
+    """Wrap a container method so each call counts as a constraint edit."""
+
+    def edit(self, *args, **kwargs):
+        _ConstraintRecord.edits += 1
+        return method(self, *args, **kwargs)
+
+    edit.__name__ = method.__name__
+    return edit
+
+
+class _ConstraintRecord(dict):
+    """An entry of ``Model.constraints``; edits that can rename it are counted."""
+
+    edits = 0  # renames and reorderings of constraint records, across all models
+
+    def __setitem__(self, key, value):
+        if key == "label":
+            _ConstraintRecord.edits += 1
+        dict.__setitem__(self, key, value)
+
+    __delitem__, __ior__, clear, pop, popitem, setdefault, update = map(
+        _counted,
+        (dict.__delitem__, dict.__ior__, dict.clear, dict.pop, dict.popitem, dict.setdefault, dict.update),
+    )
+
+
+class _ConstraintRecords(list):
+    """``Model.constraints``; edits that can rename or reorder constraints are counted."""
+
+    __setitem__, __delitem__, __iadd__, __imul__, append, extend, insert, pop, remove, clear, sort, reverse = map(
+        _counted,
+        (
+            list.__setitem__, list.__delitem__, list.__iadd__, list.__imul__, list.append, list.extend,
+            list.insert, list.pop, list.remove, list.clear, list.sort, list.reverse,
+        ),
+    )
+
+
 def _validate_boolean_option(value, name):
     if not isinstance(value, bool):
         raise TypeError(f"{name} must be a boolean")
@@ -106,28 +145,78 @@ def _qp_curvature(hessian, sense):
     count = signed_hessian.shape[0]
     if count <= _DENSE_QP_CURVATURE_LIMIT:
         extreme = float(np.linalg.eigvalsh(signed_hessian.toarray())[0])
-        return min(0.0, extreme) if has_zero_eigenvalue else extreme, tolerance
-    try:
-        extreme = float(
-            eigsh(
-                signed_hessian,
-                k=1,
-                which="SA",
-                return_eigenvectors=False,
-                tol=0.0,
-                maxiter=max(1_000, 10 * count),
-            )[0]
-        )
-    except ArpackNoConvergence as exc:
-        raise NumericalStabilityError(
-            "Continuous QP curvature could not be verified reliably; reduce or rescale the model"
-        ) from exc
-    if -tolerance <= extreme < 0.0:
-        diagonal = signed_hessian.diagonal()
-        off_diagonal_sum = np.asarray(abs(signed_hessian).sum(axis=1)).ravel() - abs(diagonal)
-        if np.all(diagonal >= off_diagonal_sum):
-            extreme = 0.0
+    else:
+        try:
+            extreme = float(
+                eigsh(
+                    signed_hessian, k=1, which="SA", return_eigenvectors=False, tol=0.0,
+                    maxiter=max(1_000, 10 * count),
+                )[0]
+            )
+        except ArpackNoConvergence as exc:
+            raise NumericalStabilityError(
+                "Continuous QP curvature could not be verified reliably; reduce or rescale the model"
+            ) from exc
+    if abs(extreme) <= tolerance:
+        _certify_semidefinite(signed_hessian)
+        extreme = max(extreme, 0.0)
     return min(0.0, extreme) if has_zero_eigenvalue else extreme, tolerance
+
+
+def _certify_semidefinite(hessian):
+    """Certify an ambiguous Hessian using exact diagonal dominance or Schur complements."""
+
+    matrix = hessian.tocsr()
+    diagonal = matrix.diagonal()
+    dominant = all(
+        Fraction(float(diagonal[i])) >= sum(Fraction(abs(float(matrix.data[j])))
+                                           for j in range(matrix.indptr[i], matrix.indptr[i + 1])
+                                           if matrix.indices[j] != i)
+        for i in range(len(diagonal))
+    )
+    if dominant:
+        return
+    if len(diagonal) > 128:
+        raise NumericalStabilityError("Continuous QP curvature is too close to the numerical boundary to verify")
+    entries = [[Fraction(float(value)) for value in row] for row in matrix.toarray()]
+    for i, row in enumerate(entries):
+        pivot = row[i]
+        if pivot < 0 or (not pivot and any(row[i + 1:])):
+            raise ModelValidationError("Nonconvex continuous QP: exact arithmetic found negative signed curvature")
+        if pivot:
+            for j in range(i + 1, len(entries)):
+                scale = row[j] / pivot
+                for k in range(j, len(entries)):
+                    entries[j][k] -= scale * row[k]
+
+
+def _tight_binary_inequality(coefficients, upper):
+    """Remove redundant magnitude from an exact inequality on binary columns."""
+
+    minimum = sum(min(0, value) for value in coefficients)
+    maximum = sum(max(0, value) for value in coefficients)
+    if upper >= maximum:
+        return [Fraction()] * len(coefficients), Fraction()
+    for i in sorted(range(len(coefficients)), key=lambda j: abs(coefficients[j]), reverse=True):
+        value = coefficients[i]
+        low, high = min(0, value), max(0, value)
+        rest_max = maximum - high
+        if upper - low < rest_max:
+            continue
+        restricted = upper - high
+        if restricted < minimum - low:
+            fixed = [Fraction()] * len(coefficients)
+            fixed[i] = Fraction(1 if value > 0 else -1)
+            return fixed, Fraction(0 if value > 0 else -1)
+        new_value = rest_max - restricted
+        if value > 0:
+            upper = rest_max
+        else:
+            new_value = -new_value
+        coefficients[i] = new_value
+        minimum += min(0, new_value) - low
+        maximum += max(0, new_value) - high
+    return coefficients, upper
 
 
 class Model:
@@ -142,7 +231,7 @@ class Model:
             raise ModelValidationError("Model name must be a non-empty single-line string")
         self.name = name
         self.objective = None
-        self.constraints = []
+        self.constraints = _ConstraintRecords()
         self.sense = "MIN"
         self.qubo_variable_names = []
         self.qubo_variable_indices = {}
@@ -251,7 +340,7 @@ class Model:
         ]
         if float(coefficient) != 0.0:
             retained.append(Term(float(coefficient), [variable]))
-        replacement = Expression(terms=retained, constant=self.objective.constant)
+        replacement = Expression._symbolic_with_constants(retained, self.objective._constant_contributions)
         if not any(declared is variable for declared in self._declared_variables):
             ordered = self.variables()
             position = next(index for index, item in enumerate(ordered) if item is variable)
@@ -508,10 +597,8 @@ class Model:
         if effective_label is None and isinstance(constraint, CustomPenalty):
             effective_label = constraint.label
         new_name = effective_label or f"c{len(self.constraints)}"
-        if any(
-            self._constraint_name(index, item) == new_name
-            for index, item in enumerate(self.constraints)
-        ):
+        used_names = self._constraint_names()
+        if new_name in used_names:
             raise ConstraintValidationError(f"Constraint name '{new_name}' is already in use")
 
         if isinstance(constraint, (SOS1, SOS2, Indicator)):
@@ -539,10 +626,35 @@ class Model:
             else:
                 weight = None
 
-        self.constraints.append(
-            {"constraint": constraint, "weight": weight, "label": effective_label}
-        )
+        item = _ConstraintRecord(constraint=constraint, weight=weight, label=effective_label)
+        list.append(self.constraints, item)  # an addition the name cache records itself
+        used_names.add(new_name)
+        if self._constraint_name_cache is not None:
+            self._constraint_name_cache[2] = len(self.constraints)
         return constraint
+
+    def _constraint_names(self):
+        """Return the constraint names, rebuilding them if the constraints changed elsewhere.
+
+        The names are kept between additions only while every record is one the model
+        counts edits of; other lists and entries are read afresh each time.
+        """
+
+        constraints = self.constraints
+        cache = getattr(self, "_constraint_name_cache", None)
+        if (
+            cache is not None
+            and cache[0] is constraints
+            and cache[1] == _ConstraintRecord.edits
+            and cache[2] == len(constraints)
+        ):
+            return cache[3]
+        names = {self._constraint_name(index, item) for index, item in enumerate(constraints)}
+        counted = isinstance(constraints, _ConstraintRecords) and all(
+            isinstance(item, _ConstraintRecord) for item in constraints
+        )
+        self._constraint_name_cache = [constraints, _ConstraintRecord.edits, len(constraints), names] if counted else None
+        return names
 
     def add_piecewise_linear(self, source, output, breakpoints, values, *, name=None):
         """Add an exact SOS2 convex-combination interpolation relationship."""
@@ -1026,7 +1138,7 @@ class Model:
         """Return indexed Ising coefficients, offset, source sense, and names."""
 
         with self._compilation_transaction():
-            converted = self._to_ising(**compile_options)
+            converted = self._to_ising(compile_options)
             sign = -1.0 if self.sense == "MAX" else 1.0
             return {
                 "problem_type": "ISING",
@@ -1100,7 +1212,7 @@ class Model:
             offset,
         )
 
-    def _to_ising(self, **compile_options):
+    def _to_ising(self, compile_options, *, allow_rounded_offset=False):
         """Compile a native spin model or convert a binary model to Ising."""
 
         variables = self._require_model()
@@ -1112,14 +1224,15 @@ class Model:
         if any(variable.var_type == "SPIN" for variable in variables):
             self._validate_ising_source()
 
-        from .converters import qubo_to_ising
+        from .converters import _qubo_to_ising_data
 
         qubo, offset = self.to_qubo_dict(matrix_format="upper", **compile_options)
-        ising_convert = qubo_to_ising(
+        ising_convert = _qubo_to_ising_data(
             qubo,
             num_variables=len(self.qubo_variable_names),
             constant=offset,
             variable_names=self.qubo_variable_names,
+            allow_rounded_offset=allow_rounded_offset,
         )
         converted = ising_convert.with_original_sense(self.sense)
         self.transformation_metadata.append(
@@ -2025,6 +2138,19 @@ class Model:
                     "rescale the expression or assignment"
                 ) from exc
 
+            if isinstance(relation, Equal):
+                violation = abs(difference)
+            elif isinstance(relation, LessEqual):
+                violation = max(0.0, difference)
+            else:
+                violation = max(0.0, -difference)
+            if violation == 0 or all(
+                variable.var_type in {"BINARY", "INTEGER", "SEMI_INTEGER", "SPIN"}
+                and float(value_of(variable)).is_integer()
+                for term in difference_expression.to_terms() for variable in term.variables
+            ):
+                return violation, 1.0
+
             activity = difference - float(difference_expression.constant)
             if not math.isfinite(activity):
                 contributions = []
@@ -2049,12 +2175,6 @@ class Model:
                         "rescale the expression or assignment"
                     ) from exc
 
-            if isinstance(relation, Equal):
-                violation = abs(difference)
-            elif isinstance(relation, LessEqual):
-                violation = max(0.0, difference)
-            else:
-                violation = max(0.0, -difference)
             if isinstance(activity, Fraction):
                 scale = max(
                     Fraction(1),
@@ -2269,24 +2389,24 @@ class Model:
         variables = self.variables()
         index_by_identity = {id(variable): index for index, variable in enumerate(variables)}
         linear_terms = []
-        hessian_contributions = []
+        hessian_terms = {}
         for term in self.objective.terms:
             factors = term.variables
-            coefficient = float(term.coefficient)
             if len(factors) == 1:
-                linear_terms.append(Term(coefficient, factors))
+                linear_terms.append(term)
             elif len(factors) == 2:
                 left = index_by_identity[id(factors[0])]
                 right = index_by_identity[id(factors[1])]
-                if left == right:
-                    hessian_contributions.append(((left, left), 2.0 * coefficient))
-                else:
-                    for key in ((left, right), (right, left)):
-                        hessian_contributions.append((key, coefficient))
+                keys = ((left, left),) if left == right else ((left, right), (right, left))
+                for key in keys:
+                    hessian_terms.setdefault(key, []).extend(term._coefficient_contributions)
             else:
                 raise ModelValidationError("Continuous QP objective must be at most quadratic")
         try:
-            hessian_entries = fsum_by_key(hessian_contributions)
+            coefficients = {key: finite_fsum(parts) for key, parts in hessian_terms.items()}
+            hessian_entries = {key: value * (2.0 if key[0] == key[1] else 1.0) for key, value in coefficients.items()}
+            if not all(map(math.isfinite, hessian_entries.values())):
+                raise OverflowError
         except OverflowError as exc:
             raise ModelValidationError("QP Hessian coefficient aggregation overflowed") from exc
         count = len(variables)
@@ -2302,15 +2422,19 @@ class Model:
                 f"Hessian; extreme signed eigenvalue is "
                 f"{extreme_eigenvalue:.12g}"
             )
+        if extreme_eigenvalue <= tolerance:
+            for key, parts in hessian_terms.items():
+                if len(parts) > 1 and finite_fsum([*parts, -coefficients[key]]):
+                    raise NumericalStabilityError(
+                        "Continuous QP coefficients lose curvature precision in binary64 near a singular Hessian; "
+                        "reformulate the objective"
+                    )
         if extreme_eigenvalue < 0.0:
             raise NumericalStabilityError(
                 "Continuous QP curvature is too close to the numerical boundary to verify; "
                 "rescale or reformulate the objective"
             )
-        linear_objective = Expression(
-            terms=linear_terms,
-            constant=float(self.objective.constant),
-        )
+        linear_objective = Expression._symbolic_with_constants(linear_terms, self.objective._constant_contributions)
         data = self.to_lp_matrix(
             for_milp=False,
             sparse_matrix=sparse_matrix,
@@ -2346,9 +2470,50 @@ class Model:
         return data
 
     def _append_linear_constraint(self, rows, names, name, constraint):
-        coefficients, constant = self._linear_components(constraint.lhs - constraint.rhs)
+        coefficients, constant, combined = self._relation_components(constraint)
         rhs = -constant
         symbol = constraint._symbol()
+        left_constants = constraint.lhs._constant_contributions
+        right_constants = constraint.rhs._constant_contributions
+        bound_rounded = (len(left_constants) > 1 or len(right_constants) > 1 or (left_constants[0] and right_constants[0])) and finite_fsum(
+            [*right_constants, *(-value for value in left_constants), -rhs]
+        )
+        magnitudes = [abs(value) for value in coefficients.values()]
+        wide = magnitudes and min(magnitudes) <= max(magnitudes) * 2.0 ** -38
+        if bound_rounded or combined or wide:
+            difference = constraint.lhs - constraint.rhs
+            terms = difference._grouped_terms()
+            if terms and all(term.variables[0].var_type in {"BINARY", "INTEGER", "SEMI_INTEGER"} for term in terms):
+                exact = [sum(map(Fraction, term._coefficient_contributions), Fraction()) for term in terms]
+                if bound_rounded or wide or any(value != term.coefficient for value, term in zip(exact, terms)):
+                    exact_rhs = sum(map(Fraction, right_constants), Fraction()) - sum(map(Fraction, left_constants), Fraction())
+                    variables = [term.variables[0] for term in terms]
+                    if symbol != "==" and all(variable.var_type == "BINARY" for variable in variables):
+                        direction = 1 if symbol == "<=" else -1
+                        coeffs, upper = _tight_binary_inequality([direction * value for value in exact], direction * exact_rhs)
+                        exact = [direction * value for value in coeffs]
+                        exact_rhs = direction * upper
+                    if not any(exact):
+                        coefficients, rhs = {}, float(exact_rhs)
+                    else:
+                        denominator = max(coefficient.denominator for coefficient in exact)
+                        integers = [int(coefficient * denominator) for coefficient in exact]
+                        divisor = math.gcd(*integers)
+                        lattice_rhs = exact_rhs * denominator / divisor
+                        if symbol == "==" and lattice_rhs.denominator != 1:
+                            coefficients, rhs = {}, 1.0
+                        else:
+                            bound = math.floor(lattice_rhs) if symbol == "<=" else math.ceil(lattice_rhs)
+                            normalized = [coefficient // divisor for coefficient in integers]
+                            try:
+                                if any(float(value) != value for value in (*normalized, bound)):
+                                    raise OverflowError
+                                coefficients = {v.name: float(value) for v, value in zip(variables, normalized) if value}
+                                rhs = float(bound)
+                            except OverflowError as exc:
+                                raise NumericalStabilityError(
+                                    f"Constraint {name!r} exceeds exact resolution on its integer domain"
+                                ) from exc
         if symbol == "==":
             lower = upper = rhs
             sense = "="
@@ -2755,18 +2920,17 @@ class Model:
         self._validate_export_names(data)
         lines = [f"\\ Model: {self.name}"]
         lines.append("Minimize" if self.sense == "MIN" else "Maximize")
+        positions = {name: index for index, name in enumerate(data["variable_names"])}
         objective = self._format_lp_expression(
             data["objective_coefficients"],
-            data["variable_names"],
+            positions,
             constant=data["objective_offset"],
         )
         lines.append(f" obj: {objective}")
         lines.append("Subject To")
         if data["constraints"]:
             for constraint in data["constraints"]:
-                expression = self._format_lp_expression(
-                    constraint["coefficients"], data["variable_names"]
-                )
+                expression = self._format_lp_expression(constraint["coefficients"], positions)
                 lines.append(
                     f" {constraint['name']}: {expression} {constraint['sense']} "
                     f"{self._format_number(constraint['rhs'])}"
@@ -2848,31 +3012,36 @@ class Model:
 
         data = self.to_lp_matrix(for_milp)
         self._validate_export_names(data)
-        lines = [f"NAME {self.name}", "OBJSENSE", f" {self.sense}", "ROWS", " N OBJ"]
+        occupied = {constraint["name"] for constraint in data["constraints"]}
+        objective_row = "OBJ"
+        while objective_row in occupied:
+            objective_row += "_"
+        lines = [f"NAME {self.name}", "OBJSENSE", f" {self.sense}", "ROWS", f" N {objective_row}"]
         row_type = {"=": "E", "<=": "L", ">=": "G"}
         for constraint in data["constraints"]:
             lines.append(f" {row_type[constraint['sense']]} {constraint['name']}")
 
         lines.append("COLUMNS")
         export_names = data["variable_names"] or [_CONSTANT_EXPORT_ANCHOR]
+        column_entries = {name: [] for name in export_names}
+        for name, objective in data["objective_coefficients"].items():
+            if objective and name in column_entries:
+                column_entries[name].append((objective_row, objective))
+        for constraint in data["constraints"]:
+            for name, coefficient in constraint["coefficients"].items():
+                if coefficient and name in column_entries:
+                    column_entries[name].append((constraint["name"], coefficient))
         for name in export_names:
-            entries = []
-            objective = data["objective_coefficients"].get(name, 0.0)
-            if objective:
-                entries.append(("OBJ", objective))
-            for constraint in data["constraints"]:
-                coefficient = constraint["coefficients"].get(name, 0.0)
-                if coefficient:
-                    entries.append((constraint["name"], coefficient))
+            entries = column_entries[name]
             if not entries:
-                entries.append(("OBJ", 0.0))
+                entries.append((objective_row, 0.0))
             for row, value in entries:
                 lines.append(f"    {name} {row} {self._format_number(value)}")
 
         lines.append("RHS")
         wrote_rhs = False
         if data["objective_offset"]:
-            lines.append(f"    RHS1 OBJ {self._format_number(-data['objective_offset'])}")
+            lines.append(f"    RHS1 {objective_row} {self._format_number(-data['objective_offset'])}")
             wrote_rhs = True
         for constraint in data["constraints"]:
             if constraint["rhs"] != 0.0:
@@ -2881,7 +3050,7 @@ class Model:
                 )
                 wrote_rhs = True
         if not wrote_rhs:
-            lines.append("    RHS1 OBJ 0")
+            lines.append(f"    RHS1 {objective_row} 0")
 
         lines.append("BOUNDS")
         for name, lower, upper in zip(
@@ -3045,7 +3214,8 @@ class Model:
 
     def _linear_components(self, expression):
         contributions = []
-        for term in expression.terms:
+        # Grouped terms, so products whose contributions cancel are not exported.
+        for term in expression._grouped_terms():
             if len(term.variables) != 1:
                 raise InvalidLinearModelError(f"Nonlinear term in linear export: {expression}")
             name = term.variables[0].name
@@ -3058,6 +3228,34 @@ class Model:
             {name: value for name, value in coefficients.items() if value != 0.0},
             float(expression.constant),
         )
+
+    def _relation_components(self, constraint):
+        """Normalize both sides before rounding any combined coefficient or constant."""
+
+        lhs, rhs = constraint.lhs, constraint.rhs
+        entries = []
+        for expression, sign in ((lhs, 1.0), (rhs, -1.0)):
+            if expression._can_vectorize():
+                arrays = expression._array_storage
+                contributions = (expression._entries() if arrays is None else
+                                 ((cost, *row) for cost, row in zip(arrays[0].tolist(), arrays[1].tolist())))
+                variables = expression._variables
+                for coefficient, first, second in contributions:
+                    if second >= 0:
+                        return (*self._linear_components(lhs - rhs), True)
+                    entries.append((variables[first].name, sign * coefficient))
+            else:
+                for term in expression.to_terms():
+                    if len(term.variables) != 1:
+                        return (*self._linear_components(lhs - rhs), True)
+                    entries.extend((term.variables[0].name, sign * coefficient)
+                                   for coefficient in term._coefficient_contributions)
+        try:
+            coefficients = fsum_by_key(entries)
+            constant = finite_fsum([*lhs._constant_contributions, *(-v for v in rhs._constant_contributions)])
+        except OverflowError as exc:
+            raise InvalidLinearModelError("Linear relation aggregation overflowed") from exc
+        return {name: value for name, value in coefficients.items() if value}, constant, len(entries) > len(coefficients)
 
     def _linear_problem_type(self, variables):
         types = {variable.var_type for variable in variables}
@@ -3081,10 +3279,12 @@ class Model:
         # distinct accepted bounds or coefficients.
         return str(int(value)) if value.is_integer() else repr(value)
 
-    def _format_lp_expression(self, coefficients, variable_names, constant=0.0):
+    def _format_lp_expression(self, coefficients, positions, constant=0.0):
+        """Format nonzero coefficients in model variable order, given name positions."""
+
         parts = []
-        for name in variable_names:
-            coefficient = float(coefficients.get(name, 0.0))
+        for name in sorted((name for name in coefficients if name in positions), key=positions.get):
+            coefficient = float(coefficients[name])
             if coefficient == 0.0:
                 continue
             magnitude = abs(coefficient)

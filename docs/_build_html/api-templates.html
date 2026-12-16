@@ -1,0 +1,1667 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Combinatorial template API reference">
+<title>Combinatorial template API reference | QpiAI Opt</title>
+<link rel="icon" href="assets/icon1.ico" sizes="any">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" type="text/markdown" href="markdown/docs/api-templates.md">
+<link rel="describedby" href="llms.txt" type="text/plain">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('qpiai-docs-theme')||'light'}catch(e){}</script>
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},options:{ignoreHtmlClass:'tex2jax_ignore',processHtmlClass:'arithmatex'}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>
+</head>
+<body data-page="api-templates">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button mobile-only" id="nav-toggle" aria-expanded="false" aria-label="Open navigation">☰</button>
+<a class="brand" href="index.html" aria-label="QpiAI Opt documentation home"><img class="brand-logo" src="assets/qpiai-opt.svg" alt="QpiAI Opt"></a>
+<nav class="top-links" aria-label="Primary"><a href="getting-started.html">Getting started</a><a href="public-api.html">API</a><a href="contributing.html">Contributing</a></nav>
+<div class="top-actions"><button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle color theme">◐</button><a class="icon-button" href="https://github.com/qpiai/qpiai-opt" aria-label="QpiAI Opt source repository" rel="noreferrer">↗</a></div>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="templates.html">Problem templates</a><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="active" href="api-templates.html">Combinatorial template API reference</a><a class="" href="api-templates-industrial.html">Industrial template API reference</a><a class="" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
+<main class="main" id="content"><div class="breadcrumbs"><a href="index.html">Docs</a><span aria-hidden="true">&gt;</span><span>Reference</span><span aria-hidden="true">&gt;</span><span>Combinatorial template API reference</span></div><article class="doc-content"><h1 id="combinatorial-template-api-reference">Combinatorial template API reference</h1>
+<p>Classes for standard combinatorial and network optimization problems, imported from <code>qpiai_opt.opt_templates</code>. This page also defines the interface and input rules shared by every template. Application-specific classes are in the <a href="api-templates-industrial.html">industrial template reference</a>, and the <a href="templates.html">template guide</a> explains how to choose and solve a template.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"QPIAI_OPT_API_KEY"</span><span class="p">])</span>
+</code></pre></div>
+<p>The examples below use this client and solve locally, which consumes no platform credits.</p>
+<h2 id="common-interface">Common interface</h2>
+<p>Every template is constructed from problem data and provides the members below. Construction validates the data and performs no solve.</p>
+<h3 id="attribute-formulations">Attribute: <code>formulations</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="n">formulations</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="o">...</span><span class="p">]</span>
+</code></pre></div>
+<p>Formulation names the template supports, default first. Names come from <code>"LP"</code>, <code>"MILP"</code>, <code>"QUBO"</code>, <code>"HUBO"</code>, and <code>"ISING"</code>. Each class section lists its own.</p>
+<h3 id="method-to_model">Method: <code>to_model</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">to_model(formulation: 'str | None' = None, *, penalty: 'float | None' = None) -&gt; 'Model'
+</code></pre></div>
+<p>Return a new <a href="api-modeller.html#class-model"><code>Model</code></a> of the instance.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>formulation</code></td>
+<td><code>str</code> or <code>None</code></td>
+<td>A name in <code>formulations</code>, case ignored. <code>None</code> selects the default. Any other value raises <code>ValueError</code> with the supported names.</td>
+</tr>
+<tr>
+<td><code>penalty</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Weight of the constraint penalties, finite and positive. <code>None</code> computes a weight that keeps every optimum feasible. Supplying a value for a formulation without constraint penalties raises <code>ValueError</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations that a class does not build directly are exact transformations of one that it does: Ising by <span class="arithmatex">\(x=(1+s)/2\)</span>, QUBO from HUBO by Rosenberg quadratization, HUBO from QUBO as a polynomial of degree two, and MILP from QUBO or HUBO by product linearization. Auxiliary variables introduced by these transformations have names beginning with <code>__qpiai_product</code>.</p>
+<h3 id="method-solve">Method: <code>solve</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">solve(
+    *,
+    formulation: 'str | None' = None,
+    mode: 'str' = 'local',
+    client=None,
+    allow_platform: 'bool' = False,
+    penalty: 'float | None' = None,
+    **options,
+) -&gt; 'Solution'
+</code></pre></div>
+<p>Build the model, solve it, and return the decoded solution.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>formulation</code></td>
+<td><code>str</code> or <code>None</code></td>
+<td>As in <code>to_model()</code>.</td>
+</tr>
+<tr>
+<td><code>mode</code></td>
+<td><code>str</code></td>
+<td><code>"local"</code>, <code>"platform"</code>, or <code>"auto"</code>, case ignored. <code>"auto"</code> solves locally and uses the platform only after <code>LocalLimitExceeded</code>, and only with <code>allow_platform=True</code>. Other values raise <code>ValueError</code>.</td>
+</tr>
+<tr>
+<td><code>client</code></td>
+<td><a href="api-solvers.html#class-client"><code>Client</code></a></td>
+<td>Required for classical solving in every mode. Gate-based algorithms follow the <a href="quantum-optimization.html">client rules of that route</a>.</td>
+</tr>
+<tr>
+<td><code>allow_platform</code></td>
+<td><code>bool</code></td>
+<td>Permits the platform fallback of <code>"auto"</code>. Other types raise <code>TypeError</code>.</td>
+</tr>
+<tr>
+<td><code>penalty</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>As in <code>to_model()</code>.</td>
+</tr>
+<tr>
+<td><code>options</code></td>
+<td>keywords</td>
+<td>Passed to the solver: the <a href="local-solving.html#local-options">options</a> of the chosen formulation, <code>hardware</code> and <code>tier</code> with <code>mode="platform"</code>, or <code>algorithm</code> and <code>execution</code> for <a href="quantum-optimization.html">gate-based optimization</a>. Unsupported names raise <code>ValueError</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>mode="platform"</code>, omitted settings take these values:</p>
+<table>
+<thead>
+<tr>
+<th>Formulation</th>
+<th>Platform setting</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LP</code>, <code>MILP</code></td>
+<td><code>MILPSolverConfig(time_limit=300.0, mip_rel_gap=1e-4)</code>, used when none of <code>config</code>, <code>time_limit</code>, <code>mip_rel_gap</code>, and <code>node_limit</code> is supplied</td>
+</tr>
+<tr>
+<td><code>QUBO</code>, <code>ISING</code></td>
+<td><code>max_evaluations=10000</code>. The Ising model is solved as its equivalent QUBO.</td>
+</tr>
+<tr>
+<td><code>HUBO</code></td>
+<td>1,000 reads of 100 sweeps</td>
+</tr>
+</tbody>
+</table>
+<p><code>algorithm=</code> solves the QUBO or Ising formulation. Without <code>formulation</code>, the first of the two in <code>formulations</code> is used. Any other formulation raises <code>ValueError</code>, as does a template that has neither.</p>
+<p>Solver, authentication, and transport errors propagate as they do from <a href="api-solvers.html#function-solve"><code>solve()</code></a>. Decoding raises the errors listed under <code>interpret()</code>.</p>
+<h3 id="method-interpret">Method: <code>interpret</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">interpret(result) -&gt; 'Solution'
+</code></pre></div>
+<p>Decode a solver result obtained from a model of the same instance, in any of its formulations. Use it when a model from <code>to_model()</code> was solved separately.</p>
+<table>
+<thead>
+<tr>
+<th>Condition</th>
+<th>Outcome</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>The result has an assignment</td>
+<td>Returns the solution, with every unmet requirement listed in <code>violations</code></td>
+</tr>
+<tr>
+<td>An LP or MILP result has no assignment</td>
+<td>Raises <code>RuntimeError</code>, stating whether the instance is infeasible, unbounded, or stopped at a limit</td>
+</tr>
+<tr>
+<td>A gate-based run has no feasible sample</td>
+<td>Raises <code>RuntimeError</code>. With <code>sample_selection="most_likely"</code>, the most likely sample is decoded and its violations are listed instead.</td>
+</tr>
+<tr>
+<td>A proven LP or MILP optimum violates the problem data after decoding</td>
+<td>Raises <a href="exceptions.html#modeller-exceptions"><code>NumericalStabilityError</code></a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="class-solution">Class: <code>Solution</code></h2>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Solution(objective: 'float', violations: 'tuple[str, ...]', result: 'Any') -&gt; None
+</code></pre></div>
+<p>Frozen dataclass returned by every template. Each template returns a subclass that adds the fields listed in its section.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>objective</code></td>
+<td><code>float</code></td>
+<td>Objective of the problem as defined in the class section, without constraint penalties.</td>
+</tr>
+<tr>
+<td><code>violations</code></td>
+<td><code>tuple[str, ...]</code></td>
+<td>One message for each requirement the solution does not meet. Empty for a feasible solution.</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td>solver result</td>
+<td>The <a href="api-solvers.html#type-alias-solveresult"><code>SolveResult</code></a> or <a href="api-quantum.html#class-quantumresult"><code>QuantumResult</code></a> that was decoded. <code>result.info()</code> reports termination, optimality, and guarantee.</td>
+</tr>
+<tr>
+<td><code>feasible</code></td>
+<td><code>bool</code> property</td>
+<td><code>True</code> when <code>violations</code> is empty.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="input-conventions">Input conventions</h2>
+<p>These rules apply to every template unless a parameter states otherwise.</p>
+<p>Array parameters accept nested sequences or NumPy arrays of finite real numbers. Complex numbers, dates, text, and integers that a 64-bit float cannot represent exactly raise <code>ValueError</code>. Parameters of type <code>bool</code> accept only Python and NumPy Booleans and raise <code>TypeError</code> otherwise.</p>
+<p>Indices are zero-based. Labels, where accepted, are hashable Python values and are returned unchanged in the solution.</p>
+<h3 id="graph-inputs">Graph inputs</h3>
+<p>A graph is a NetworkX graph or a list of edges. NetworkX is not a dependency of the SDK.</p>
+<table>
+<thead>
+<tr>
+<th>Edge</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>(u, v)</code></td>
+<td>Edge with default attributes</td>
+</tr>
+<tr>
+<td><code>(u, v, weight)</code></td>
+<td>Edge with a numeric weight</td>
+</tr>
+<tr>
+<td><code>(u, v, {"weight": value})</code></td>
+<td>Edge with named attributes</td>
+</tr>
+</tbody>
+</table>
+<p>Edge weights default to 1 and may be any finite real number unless a class states otherwise. Self-loops raise <code>ValueError</code>. An edge list defines only the nodes its edges join, so isolated nodes require a NetworkX graph or a parameter that names them.</p>
+<p><code>Matching</code>, <a href="api-templates-industrial.html#class-interconnecttopologyoptimization"><code>InterconnectTopologyOptimization</code></a>, and the <a href="#network-flow-and-design">network classes</a> keep repeated edges as parallel edges. Other classes add the weights of repeated edges. When the input has parallel edges, the classes that keep them report every edge as <code>(u, v, k)</code>, where <code>k</code> numbers the edges between two nodes from 0. For a NetworkX multigraph, <code>Matching</code>, <code>MinimumSpanningTree</code>, and <code>SteinerTree</code> always report edges this way, with the key of the graph as <code>k</code>.</p>
+<h2 id="assignment">Assignment</h2>
+<h3 id="class-linearassignment">Class: <code>LinearAssignment</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">LinearAssignment(costs, *, size=None, maximize=False)
+</code></pre></div>
+<p>Assign rows to columns at minimum total cost, using each row and each column at most once.</p>
+<div class="arithmatex">\[
+\min_{x}\sum_{i,j}c_{ij}x_{ij},\qquad \sum_j x_{ij}\le 1,\quad \sum_i x_{ij}\le 1,\quad \sum_{i,j}x_{ij}=k,\quad x_{ij}\in\{0,1\}
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>costs</code></td>
+<td>rows × columns array</td>
+<td>Cost <span class="arithmatex">\(c_{ij}\)</span>. <code>inf</code> or <code>nan</code> forbids the pair, and <code>-inf</code> is rejected. The matrix may be rectangular.</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Number of pairs <span class="arithmatex">\(k\)</span>, from 0 to the smaller dimension. <code>None</code> uses the smaller dimension.</td>
+</tr>
+<tr>
+<td><code>maximize</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> maximizes the total instead.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>LP</code> (default), <code>MILP</code>, <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>AssignmentSolution</code>, whose <code>assignment: dict[int, int]</code> maps each assigned row to its column.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">LinearAssignment</span>
+
+<span class="n">costs</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">LinearAssignment</span><span class="p">(</span><span class="n">costs</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {0: 1, 1: 0, 2: 2}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 5.0</span>
+</code></pre></div>
+<h3 id="class-generalizedassignment">Class: <code>GeneralizedAssignment</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">GeneralizedAssignment(costs, requirements, capacities)
+</code></pre></div>
+<p>Assign every task to exactly one agent at minimum cost, within the capacity of each agent.</p>
+<div class="arithmatex">\[
+\min_x\sum_{a,t}c_{at}x_{at},\qquad \sum_a x_{at}=1\ \ \forall t,\quad \sum_t r_{atd}\,x_{at}\le b_{ad}\ \ \forall a,d,\quad x_{at}\in\{0,1\}
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>costs</code></td>
+<td>agents × tasks array</td>
+<td>Cost <span class="arithmatex">\(c_{at}\)</span>. <code>inf</code> or <code>nan</code> forbids the pair, and <code>-inf</code> is rejected. Every task needs at least one allowed agent.</td>
+</tr>
+<tr>
+<td><code>requirements</code></td>
+<td>agents × tasks array, or agents × tasks × resources array</td>
+<td>Non-negative amount <span class="arithmatex">\(r_{atd}\)</span> that the task uses on the agent.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>one value per agent, or agents × resources array</td>
+<td>Non-negative capacity <span class="arithmatex">\(b_{ad}\)</span>, with the same resources as <code>requirements</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>AssignmentSolution</code>, whose <code>assignment: dict[int, int]</code> maps each task to its agent.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeneralizedAssignment</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">GeneralizedAssignment</span><span class="p">(</span>
+    <span class="n">costs</span><span class="o">=</span><span class="p">[[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">7</span><span class="p">]],</span>
+    <span class="n">requirements</span><span class="o">=</span><span class="p">[[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">]],</span>
+    <span class="n">capacities</span><span class="o">=</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {0: 0, 1: 1, 2: 0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 15.0</span>
+</code></pre></div>
+<h3 id="class-quadraticassignment">Class: <code>QuadraticAssignment</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">QuadraticAssignment(flows, distances, *, costs=None)
+</code></pre></div>
+<p>Place facilities at distinct locations at minimum total flow multiplied by distance.</p>
+<div class="arithmatex">\[
+\min_{\pi}\ \sum_{i,j} f_{ij}\,d_{\pi(i)\pi(j)}+\sum_i c_{i\pi(i)}
+\]</div>
+<p>The first sum covers ordered pairs, so a symmetric flow matrix counts each pair twice.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flows</code></td>
+<td>facilities × facilities array</td>
+<td>Flow <span class="arithmatex">\(f_{ij}\)</span> from facility <span class="arithmatex">\(i\)</span> to facility <span class="arithmatex">\(j\)</span>.</td>
+</tr>
+<tr>
+<td><code>distances</code></td>
+<td>locations × locations array</td>
+<td>Distance <span class="arithmatex">\(d_{kl}\)</span> from location <span class="arithmatex">\(k\)</span> to location <span class="arithmatex">\(l\)</span>. There must be at least as many locations as facilities.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>facilities × locations array or <code>None</code></td>
+<td>Placement cost <span class="arithmatex">\(c_{ik}\)</span>. <code>inf</code> or <code>nan</code> forbids the placement, and <code>-inf</code> is rejected. Every facility needs an allowed location. <code>None</code> is zero.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The MILP formulation requires non-negative <code>flows</code> and <code>distances</code>.</p>
+<p>Returns <code>AssignmentSolution</code>, whose <code>assignment: dict[int, int]</code> maps each facility to its location.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">QuadraticAssignment</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">QuadraticAssignment</span><span class="p">(</span>
+    <span class="n">flows</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span>
+    <span class="n">distances</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">15</span><span class="p">],</span> <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">13</span><span class="p">],</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">13</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {0: 0, 1: 1, 2: 2}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 109.0</span>
+</code></pre></div>
+<h2 id="graph-partitioning-and-colouring">Graph partitioning and colouring</h2>
+<h3 id="class-maxcut">Class: <code>MaxCut</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaxCut(graph, *, fixed=None, size=None)
+</code></pre></div>
+<p>Divide the nodes of a weighted graph into two sides so that the edges between them have maximum total weight.</p>
+<div class="arithmatex">\[
+\max_{x\in\{0,1\}^n}\ \sum_{(u,v)\in E}w_{uv}\,(x_u+x_v-2x_ux_v)
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Edge weights <span class="arithmatex">\(w_{uv}\)</span> may be negative.</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Node of the graph to its required side, 0 or 1.</td>
+</tr>
+<tr>
+<td><code>size</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Exact number of nodes on side 1. It must be attainable given <code>fixed</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>QUBO</code> (default), <code>ISING</code>, <code>MILP</code>, <code>HUBO</code>.</p>
+<p>Returns <code>CutSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>partition</code></td>
+<td><code>tuple[list, list]</code></td>
+<td>Nodes on side 0 and nodes on side 1.</td>
+</tr>
+<tr>
+<td><code>cut_edges</code></td>
+<td><code>list[tuple]</code></td>
+<td>Node pairs joined by an edge between the two sides, each listed once.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaxCut</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaxCut</span><span class="p">([(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">)],</span> <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">partition</span><span class="p">)</span>  <span class="c1"># ([0, 3], [1, 2])</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">cut_edges</span><span class="p">)</span>  <span class="c1"># [(0, 1), (2, 3), (0, 2)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 12.0</span>
+</code></pre></div>
+<h3 id="class-graphpartitioning">Class: <code>GraphPartitioning</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">GraphPartitioning(graph, parts=2, *, node_weights=None, imbalance=0.0)
+</code></pre></div>
+<p>Divide the nodes of a graph into balanced parts so that the edges between different parts have minimum total weight.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Edge weights must be non-negative.</td>
+</tr>
+<tr>
+<td><code>parts</code></td>
+<td><code>int</code></td>
+<td>Number of parts <span class="arithmatex">\(k\)</span>, at least 2.</td>
+</tr>
+<tr>
+<td><code>node_weights</code></td>
+<td>mapping or <code>None</code></td>
+<td>Node to a non-negative weight, or to a vector of weights. Every node of the graph needs an entry, and other nodes named here are added as isolated nodes. <code>None</code> gives each node weight 1.</td>
+</tr>
+<tr>
+<td><code>imbalance</code></td>
+<td><code>float</code></td>
+<td>Non-negative tolerance <span class="arithmatex">\(\epsilon\)</span> in the limits below.</td>
+</tr>
+</tbody>
+</table>
+<p>Let <span class="arithmatex">\(W\)</span> be the total of one weight dimension. Each part holds at most <span class="arithmatex">\((1+\epsilon)\lceil W/k\rceil\)</span> of that dimension if all its weights are integers, and at most <span class="arithmatex">\((1+\epsilon)W/k\)</span> otherwise.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations require integer node weights.</p>
+<p>Returns <code>PartitionSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parts</code></td>
+<td><code>list[list]</code></td>
+<td>Nodes of each part.</td>
+</tr>
+<tr>
+<td><code>assignment</code></td>
+<td><code>dict</code></td>
+<td>Part index of each node.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">GraphPartitioning</span>
+
+<span class="n">edges</span> <span class="o">=</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">)]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">GraphPartitioning</span><span class="p">(</span><span class="n">edges</span><span class="p">,</span> <span class="n">parts</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">parts</span><span class="p">))</span>  <span class="c1"># [[0, 1, 2], [3, 4, 5]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 1.0</span>
+</code></pre></div>
+<h3 id="class-numberpartitioning">Class: <code>NumberPartitioning</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">NumberPartitioning(numbers, parts=2, *, balanced=False)
+</code></pre></div>
+<p>Divide numbers into groups whose sums are as equal as possible.</p>
+<div class="arithmatex">\[
+\min\ \sum_{p=1}^{k}\left(S_p-\frac{1}{k}\sum_{i}a_i\right)^2,\qquad S_p=\sum_{i\in p}a_i
+\]</div>
+<p>For two groups the objective equals half the squared difference of the sums.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>numbers</code></td>
+<td>one-dimensional array</td>
+<td>Values <span class="arithmatex">\(a_i\)</span>, of either sign.</td>
+</tr>
+<tr>
+<td><code>parts</code></td>
+<td><code>int</code></td>
+<td>Number of groups <span class="arithmatex">\(k\)</span>, at least 2.</td>
+</tr>
+<tr>
+<td><code>balanced</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> requires group sizes to differ by at most one.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>NumberPartitionSolution</code>. Its members are positions in <code>numbers</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parts</code></td>
+<td><code>list[list[int]]</code></td>
+<td>Positions in each group.</td>
+</tr>
+<tr>
+<td><code>assignment</code></td>
+<td><code>dict[int, int]</code></td>
+<td>Group of each position.</td>
+</tr>
+<tr>
+<td><code>part_sums</code></td>
+<td><code>list[float]</code></td>
+<td>Sum of each group.</td>
+</tr>
+<tr>
+<td><code>difference</code></td>
+<td><code>float</code></td>
+<td>Largest group sum minus the smallest.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">NumberPartitioning</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">NumberPartitioning</span><span class="p">([</span><span class="mi">8</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">part_sums</span><span class="p">))</span>  <span class="c1"># [15.0, 15.0]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">difference</span><span class="p">)</span>  <span class="c1"># 0.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 0.0</span>
+</code></pre></div>
+<h3 id="class-graphcoloring">Class: <code>GraphColoring</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">GraphColoring(graph, colors=None, *, allowed=None, fixed=None)
+</code></pre></div>
+<p>Colour the nodes of a graph so that adjacent nodes have different colours.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Edge weights have no effect.</td>
+</tr>
+<tr>
+<td><code>colors</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Number of available colours, numbered from 0. Any valid colouring with them is accepted. <code>None</code> minimizes the number of colours used.</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Node to the colours it may take.</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Node to its required colour.</td>
+</tr>
+</tbody>
+</table>
+<p>Colours are non-negative integers, smaller than <code>colors</code> when that is given. A node left without an admissible colour raises <code>ValueError</code>. Nodes named only in <code>allowed</code> or <code>fixed</code> are added as isolated nodes.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>ColoringSolution</code>, whose <code>objective</code> is the number of colours used:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>coloring</code></td>
+<td><code>dict</code></td>
+<td>Colour of each node.</td>
+</tr>
+<tr>
+<td><code>colors_used</code></td>
+<td><code>int</code></td>
+<td>Number of distinct colours.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">GraphColoring</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">GraphColoring</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">)],</span> <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">0</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">:</span> <span class="mi">0</span><span class="p">})</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">coloring</span><span class="p">)</span>  <span class="c1"># {'a': 0, 'b': 1, 'c': 2, 'd': 0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">colors_used</span><span class="p">)</span>  <span class="c1"># 3</span>
+</code></pre></div>
+<h2 id="knapsack-and-bin-packing">Knapsack and bin packing</h2>
+<h3 id="class-knapsack">Class: <code>Knapsack</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Knapsack(values, weights, capacity, *, max_copies=None, pair_values=None)
+</code></pre></div>
+<p>Select items of maximum total value within capacity.</p>
+<div class="arithmatex">\[
+\max_q\ \sum_i v_iq_i+\sum_{i&lt;j}(p_{ij}+p_{ji})\,q_iq_j,\qquad \sum_i w_{id}\,q_i\le c_d\ \ \forall d,\quad q_i\in\{0,\dots,u_i\}
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>values</code></td>
+<td>one value per item</td>
+<td>Value <span class="arithmatex">\(v_i\)</span> of one copy.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>one value per item, or items × dimensions array</td>
+<td>Non-negative weight <span class="arithmatex">\(w_{id}\)</span> of one copy.</td>
+</tr>
+<tr>
+<td><code>capacity</code></td>
+<td>number, or one value per dimension</td>
+<td>Non-negative capacity <span class="arithmatex">\(c_d\)</span>.</td>
+</tr>
+<tr>
+<td><code>max_copies</code></td>
+<td>one integer per item or <code>None</code></td>
+<td>Copies <span class="arithmatex">\(u_i\)</span> available, at least 0. <code>None</code> allows one copy of each item.</td>
+</tr>
+<tr>
+<td><code>pair_values</code></td>
+<td>items × items array or <code>None</code></td>
+<td>Value earned when both items of a pair are packed. <span class="arithmatex">\(p_{ij}\)</span> and <span class="arithmatex">\(p_{ji}\)</span> are added and the diagonal is ignored, so state each pair value once. Requires every <code>max_copies</code> entry to be at most 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>KnapsackSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quantities</code></td>
+<td><code>list[int]</code></td>
+<td>Copies packed of each item.</td>
+</tr>
+<tr>
+<td><code>loads</code></td>
+<td><code>list[float]</code></td>
+<td>Capacity used in each dimension.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">Knapsack</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">Knapsack</span><span class="p">(</span><span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mi">60</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">120</span><span class="p">],</span> <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">30</span><span class="p">],</span> <span class="n">capacity</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">quantities</span><span class="p">)</span>  <span class="c1"># [0, 1, 1]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">loads</span><span class="p">)</span>  <span class="c1"># [50.0]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 220.0</span>
+</code></pre></div>
+<h3 id="class-multipleknapsack">Class: <code>MultipleKnapsack</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MultipleKnapsack(values, weights, capacities)
+</code></pre></div>
+<p>Pack each item into at most one of several knapsacks so that the packed items have maximum total value.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>values</code></td>
+<td>one value per item</td>
+<td>Value of the item.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>one value per item, or items × dimensions array</td>
+<td>Non-negative weight of the item.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>one value per knapsack, or knapsacks × dimensions array</td>
+<td>Non-negative capacity, with the same dimensions as <code>weights</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>MultipleKnapsackSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assignment</code></td>
+<td><code>dict[int, int]</code></td>
+<td>Knapsack of each packed item.</td>
+</tr>
+<tr>
+<td><code>loads</code></td>
+<td><code>list[list[float]]</code></td>
+<td>Capacity used in each knapsack, by dimension.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MultipleKnapsack</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MultipleKnapsack</span><span class="p">(</span><span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">capacities</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {0: 0, 1: 1}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">loads</span><span class="p">)</span>  <span class="c1"># [[5.0], [4.0]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 17.0</span>
+</code></pre></div>
+<h3 id="class-binpacking">Class: <code>BinPacking</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">BinPacking(sizes, capacity=None, *, bins=None, costs=None)
+</code></pre></div>
+<p>Pack every item into bins at minimum total bin cost.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sizes</code></td>
+<td>one value per item, or items × dimensions array</td>
+<td>Non-negative item size.</td>
+</tr>
+<tr>
+<td><code>capacity</code></td>
+<td>number, or one value per dimension</td>
+<td>Capacity of identical bins, available without limit. The number of bins used is minimized.</td>
+</tr>
+<tr>
+<td><code>bins</code></td>
+<td>one value per bin, or bins × dimensions array</td>
+<td>Capacity of each available bin, for bins that differ.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>one value per bin or <code>None</code></td>
+<td>Cost of using each bin listed in <code>bins</code>. <code>None</code> gives each bin cost 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Give either <code>capacity</code> or <code>bins</code>. <code>costs</code> is accepted only with <code>bins</code>. An item that fits in no bin raises <code>ValueError</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>BinPackingSolution</code>, whose <code>bins: dict[int, list[int]]</code> maps each used bin to the items it holds.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">BinPacking</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">BinPacking</span><span class="p">(</span><span class="n">sizes</span><span class="o">=</span><span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="n">capacity</span><span class="o">=</span><span class="mi">9</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">bins</span><span class="o">.</span><span class="n">values</span><span class="p">()))</span>  <span class="c1"># [[0, 3], [1, 2]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h2 id="set-selection">Set selection</h2>
+<p><code>SetCover</code>, <code>SetPacking</code>, <code>SetPartitioning</code>, and <code>MaximumCoverage</code> take <code>subsets</code> as a mapping from label to elements, or as a sequence of element collections labelled by position. Subset costs and weights are a mapping with an entry for every label, or a sequence in the order of <code>subsets</code>.</p>
+<h3 id="class-setcover">Class: <code>SetCover</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SetCover(subsets, costs=None, *, universe=None)
+</code></pre></div>
+<p>Choose subsets of minimum total cost that together contain every element.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subsets</code></td>
+<td>mapping or sequence</td>
+<td>Elements of each subset.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping, sequence, or <code>None</code></td>
+<td>Cost of each subset. <code>None</code> gives each subset cost 1.</td>
+</tr>
+<tr>
+<td><code>universe</code></td>
+<td>iterable or <code>None</code></td>
+<td>Elements to cover, each in at least one subset. <code>None</code> requires all elements.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>. The HUBO formulation accepts at most 20 subsets per element.</p>
+<p>Returns <code>SetSelectionSolution</code>, whose <code>selected: list</code> holds the labels of the chosen subsets.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SetCover</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SetCover</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"north"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">"east"</span><span class="p">:</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="s2">"south"</span><span class="p">:</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="s2">"west"</span><span class="p">:</span> <span class="p">[</span><span class="mi">5</span><span class="p">]},</span>
+    <span class="n">costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"north"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"east"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"south"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"west"</span><span class="p">:</span> <span class="mi">3</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">selected</span><span class="p">)</span>  <span class="c1"># ['north', 'south']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 9.0</span>
+</code></pre></div>
+<h3 id="class-setpacking">Class: <code>SetPacking</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SetPacking(subsets, weights=None)
+</code></pre></div>
+<p>Choose pairwise disjoint subsets of maximum total weight.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subsets</code></td>
+<td>mapping or sequence</td>
+<td>Elements of each subset.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>mapping, sequence, or <code>None</code></td>
+<td>Weight of each subset. <code>None</code> gives each subset weight 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>SetSelectionSolution</code>, whose <code>selected: list</code> holds the labels of the chosen subsets.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SetPacking</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SetPacking</span><span class="p">({</span><span class="s2">"p"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="s2">"q"</span><span class="p">:</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">"r"</span><span class="p">:</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">]},</span> <span class="n">weights</span><span class="o">=</span><span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"q"</span><span class="p">:</span> <span class="mi">7</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">:</span> <span class="mi">5</span><span class="p">})</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">selected</span><span class="p">)</span>  <span class="c1"># ['p', 'r']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 9.0</span>
+</code></pre></div>
+<h3 id="class-setpartitioning">Class: <code>SetPartitioning</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SetPartitioning(subsets, costs=None, *, universe=None)
+</code></pre></div>
+<p>Choose subsets of minimum total cost that contain every element exactly once.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subsets</code></td>
+<td>mapping or sequence</td>
+<td>Elements of each subset.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping, sequence, or <code>None</code></td>
+<td>Cost of each subset. <code>None</code> gives each subset cost 1.</td>
+</tr>
+<tr>
+<td><code>universe</code></td>
+<td>iterable or <code>None</code></td>
+<td>Elements to contain exactly once, each in at least one subset. Other elements are unrestricted. <code>None</code> requires all elements.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>SetSelectionSolution</code>, whose <code>selected: list</code> holds the labels of the chosen subsets.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SetPartitioning</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SetPartitioning</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="s2">"q"</span><span class="p">:</span> <span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="s2">"r"</span><span class="p">:</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">"s"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">]},</span>
+    <span class="n">costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"p"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"q"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"r"</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="s2">"s"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">selected</span><span class="p">)</span>  <span class="c1"># ['r', 's']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 5.0</span>
+</code></pre></div>
+<h3 id="class-maximumcoverage">Class: <code>MaximumCoverage</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaximumCoverage(subsets, budget, *, costs=None, element_weights=None)
+</code></pre></div>
+<p>Choose subsets within a budget so that the elements they contain have maximum total weight.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>subsets</code></td>
+<td>mapping or sequence</td>
+<td>Elements of each subset.</td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td><code>float</code></td>
+<td>Non-negative limit on the number of subsets, or on their total cost when <code>costs</code> is given.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping, sequence, or <code>None</code></td>
+<td>Non-negative cost of each subset.</td>
+</tr>
+<tr>
+<td><code>element_weights</code></td>
+<td>mapping or <code>None</code></td>
+<td>Element to non-negative weight. Elements not listed have weight 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>. The HUBO formulation accepts at most 20 subsets per element.</p>
+<p>Returns <code>CoverageSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>selected</code></td>
+<td><code>list</code></td>
+<td>Labels of the chosen subsets.</td>
+</tr>
+<tr>
+<td><code>covered</code></td>
+<td><code>list</code></td>
+<td>Elements they contain.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaximumCoverage</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaximumCoverage</span><span class="p">({</span><span class="s2">"p"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">"q"</span><span class="p">:</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="s2">"r"</span><span class="p">:</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">]},</span> <span class="n">budget</span><span class="o">=</span><span class="mi">2</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">selected</span><span class="p">)</span>  <span class="c1"># ['p', 'r']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">covered</span><span class="p">)</span>  <span class="c1"># [1, 2, 3, 4, 5, 6]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 6.0</span>
+</code></pre></div>
+<h2 id="vertex-selection">Vertex selection</h2>
+<p><code>MaximumIndependentSet</code>, <code>MaximumClique</code>, and <code>MinimumVertexCover</code> take a <a href="#graph-inputs">graph</a>, whose edge weights have no effect, and <code>weights</code>, a mapping from node to weight. Nodes not listed have weight 1, and nodes named only in <code>weights</code> are added as isolated nodes. All three return <code>VertexSetSolution</code>, whose <code>vertices: list</code> holds the selected nodes and whose <code>objective</code> is their total weight.</p>
+<h3 id="class-maximumindependentset">Class: <code>MaximumIndependentSet</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaximumIndependentSet(graph, weights=None)
+</code></pre></div>
+<p>Select nodes of maximum total weight, no two of them adjacent.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaximumIndependentSet</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaximumIndependentSet</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"d"</span><span class="p">,</span> <span class="s2">"e"</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">vertices</span><span class="p">)</span>  <span class="c1"># ['a', 'c', 'e']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 3.0</span>
+</code></pre></div>
+<h3 id="class-maximumclique">Class: <code>MaximumClique</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaximumClique(graph, weights=None)
+</code></pre></div>
+<p>Select nodes of maximum total weight, every two of them adjacent.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaximumClique</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaximumClique</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">vertices</span><span class="p">)</span>  <span class="c1"># ['a', 'b', 'c']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 3.0</span>
+</code></pre></div>
+<h3 id="class-minimumvertexcover">Class: <code>MinimumVertexCover</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MinimumVertexCover(graph, weights=None)
+</code></pre></div>
+<p>Select nodes of minimum total weight so that every edge has at least one selected endpoint.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MinimumVertexCover</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MinimumVertexCover</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"d"</span><span class="p">,</span> <span class="s2">"e"</span><span class="p">)],</span> <span class="n">weights</span><span class="o">=</span><span class="p">{</span><span class="s2">"d"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"e"</span><span class="p">:</span> <span class="mi">3</span><span class="p">})</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">vertices</span><span class="p">)</span>  <span class="c1"># ['a', 'd']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h2 id="matching-and-satisfiability">Matching and satisfiability</h2>
+<h3 id="class-matching">Class: <code>Matching</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Matching(graph, *, perfect=False, maximize=True)
+</code></pre></div>
+<p>Select edges of maximum total weight that share no node. The graph may be bipartite or general.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>With the default weight of 1, the number of matched pairs is maximized.</td>
+</tr>
+<tr>
+<td><code>perfect</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> requires every node to be matched.</td>
+</tr>
+<tr>
+<td><code>maximize</code></td>
+<td><code>bool</code></td>
+<td><code>False</code> minimizes the total weight. Combine it with <code>perfect=True</code>: without that requirement, selecting no edge is optimal whenever the weights are non-negative.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>MatchingSolution</code>, whose <code>matching: list[tuple]</code> holds the selected edges.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">Matching</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">Matching</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">6</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="p">(</span><span class="s2">"d"</span><span class="p">,</span> <span class="s2">"a"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">matching</span><span class="p">)</span>  <span class="c1"># [('a', 'b'), ('c', 'd')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 9.0</span>
+</code></pre></div>
+<h3 id="class-hypergraphmatching">Class: <code>HypergraphMatching</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">HypergraphMatching(hyperedges, weights=None, *, affinities=None)
+</code></pre></div>
+<p>Select hyperedges of maximum total weight that share no vertex. In multidimensional matching, each hyperedge takes one vertex from each of several sets.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hyperedges</code></td>
+<td>iterable of vertex collections</td>
+<td>Vertices of each hyperedge, at least one.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>one value per hyperedge or <code>None</code></td>
+<td><code>None</code> gives each hyperedge weight 1.</td>
+</tr>
+<tr>
+<td><code>affinities</code></td>
+<td>mapping or <code>None</code></td>
+<td>Tuple of at least two hyperedge indices to the value added when all of them are selected.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>.</p>
+<p>Returns <code>MatchingSolution</code>, whose <code>matching: list[tuple]</code> holds the selected hyperedges.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">HypergraphMatching</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">HypergraphMatching</span><span class="p">(</span>
+    <span class="p">[(</span><span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"c1"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a1"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"c2"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b2"</span><span class="p">,</span> <span class="s2">"c2"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a2"</span><span class="p">,</span> <span class="s2">"b1"</span><span class="p">,</span> <span class="s2">"c1"</span><span class="p">)],</span>
+    <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">matching</span><span class="p">)</span>  <span class="c1"># [('a1', 'b1', 'c1'), ('a2', 'b2', 'c2')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 8.0</span>
+</code></pre></div>
+<h3 id="class-maxsat">Class: <code>MaxSAT</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaxSAT(clauses, weights=None)
+</code></pre></div>
+<p>Satisfy every hard clause while the unsatisfied soft clauses have minimum total weight.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>clauses</code></td>
+<td>iterable of integer collections</td>
+<td>Literals in DIMACS notation: <code>3</code> is variable 3 and <code>-3</code> its negation. Empty clauses and zero are rejected.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>one entry per clause or <code>None</code></td>
+<td>Positive weight of a soft clause, or <code>None</code> for a hard clause. Without <code>weights</code>, every clause is soft with weight 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>. The QUBO, HUBO, and ISING formulations accept at most 20 positive literals per clause.</p>
+<p>Returns <code>SatisfiabilitySolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assignment</code></td>
+<td><code>dict[int, bool]</code></td>
+<td>Truth value of each variable.</td>
+</tr>
+<tr>
+<td><code>unsatisfied</code></td>
+<td><code>list[int]</code></td>
+<td>Indices of the unsatisfied clauses. An unsatisfied hard clause is also a violation.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaxSAT</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaxSAT</span><span class="p">([[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">1</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">2</span><span class="p">],</span> <span class="p">[</span><span class="o">-</span><span class="mi">3</span><span class="p">]],</span> <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="kc">None</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">5</span><span class="p">])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {1: False, 2: True, 3: False}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">unsatisfied</span><span class="p">)</span>  <span class="c1"># [2]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h2 id="scheduling">Scheduling</h2>
+<h3 id="class-jobshop">Class: <code>JobShop</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">JobShop(jobs, *, setup_times=None)
+</code></pre></div>
+<p>Schedule jobs on machines to minimize the makespan, which is the time at which the last operation ends. The operations of a job run in the order given, a machine processes one operation at a time, and an operation runs without interruption.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>jobs</code></td>
+<td>sequence of operation sequences</td>
+<td>Each operation is <code>(machine, time)</code>, or <code>{machine: time}</code> listing every machine able to perform it. Machines are labels and times are non-negative. At least one job is required, and each job needs an operation.</td>
+</tr>
+<tr>
+<td><code>setup_times</code></td>
+<td>mapping or <code>None</code></td>
+<td>Machine to a jobs × jobs array of non-negative times. Entry <code>[a][b]</code> is the changeover needed when an operation of job <code>b</code> directly follows one of job <code>a</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations index time in whole units and require integer processing and setup times. They also require positive processing times on a machine whose setup times violate <span class="arithmatex">\(s_{ac}\le s_{ab}+p_b+s_{bc}\)</span>, where <span class="arithmatex">\(p_b\)</span> is the shortest processing time of job <span class="arithmatex">\(b\)</span> on that machine.</p>
+<p>Returns <code>ScheduleSolution</code>, whose <code>objective</code> is the makespan and whose <code>schedule: list[list[tuple]]</code> lists the operations of each job as <code>(machine, start, end)</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">JobShop</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">JobShop</span><span class="p">([</span>
+    <span class="p">[(</span><span class="s2">"lathe"</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="s2">"mill"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)],</span>
+    <span class="p">[(</span><span class="s2">"mill"</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="s2">"lathe"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)],</span>
+<span class="p">])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 6.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">schedule</span><span class="p">)</span>  <span class="c1"># [[('lathe', 0.0, 3.0), ('mill', 4.0, 6.0)], [('mill', 0.0, 4.0), ('lathe', 4.0, 5.0)]]</span>
+</code></pre></div>
+<h2 id="routing">Routing</h2>
+<h3 id="class-travelingsalesman">Class: <code>TravelingSalesman</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">TravelingSalesman(distances, *, cycle=True, start=None, end=None, clusters=None, precedence=None)
+</code></pre></div>
+<p>Find the shortest tour or path that visits every node, or one node of every cluster.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>distances</code></td>
+<td>nodes × nodes array</td>
+<td>Cost of travelling from the row node to the column node. It may be asymmetric, and <code>inf</code> forbids the move. The diagonal is ignored.</td>
+</tr>
+<tr>
+<td><code>cycle</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> returns to the first node. <code>False</code> finds an open path.</td>
+</tr>
+<tr>
+<td><code>start</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>First node.</td>
+</tr>
+<tr>
+<td><code>end</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Last node. Accepted only with <code>cycle=False</code>.</td>
+</tr>
+<tr>
+<td><code>clusters</code></td>
+<td>iterable of node collections or <code>None</code></td>
+<td>Disjoint, non-empty groups that together contain every node. One node of each group is visited.</td>
+</tr>
+<tr>
+<td><code>precedence</code></td>
+<td>iterable of <code>(a, b)</code> or <code>None</code></td>
+<td>Node <code>a</code> is visited before node <code>b</code>. In a tour, the order is counted from <code>start</code>, or from node 0 without <code>start</code>. Cannot be combined with <code>clusters</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>TourSolution</code>, whose <code>tour: list[int]</code> lists the visited nodes in order. A closed tour does not repeat its first node at the end.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">TravelingSalesman</span>
+
+<span class="n">distances</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="p">[</span><span class="mi">15</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span> <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">TravelingSalesman</span><span class="p">(</span><span class="n">distances</span><span class="p">,</span> <span class="n">start</span><span class="o">=</span><span class="mi">0</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">tour</span><span class="p">)</span>  <span class="c1"># [0, 2, 3, 1]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 21.0</span>
+</code></pre></div>
+<h3 id="class-vehiclerouting">Class: <code>VehicleRouting</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">VehicleRouting(
+    distances,
+    demands,
+    capacities,
+    *,
+    depots=0,
+    vehicle_costs=None,
+    time_windows=None,
+    service_times=None,
+    travel_times=None,
+    pickups_deliveries=None,
+    energy=None,
+    battery_capacity=None,
+    stations=None,
+    charging_rate=0.0,
+)
+</code></pre></div>
+<p>Serve every customer exactly once with vehicles that start and end at their depots, at minimum travel and vehicle cost. Customers are all nodes other than depots and charging stations.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>distances</code></td>
+<td>nodes × nodes array</td>
+<td>Travel cost from the row node to the column node. <code>inf</code> forbids the move.</td>
+</tr>
+<tr>
+<td><code>demands</code></td>
+<td>one value per node</td>
+<td>Non-negative amount delivered to the node. Must be 0 at depots and stations.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>one value per vehicle</td>
+<td>Non-negative capacity. At least one vehicle is required.</td>
+</tr>
+<tr>
+<td><code>depots</code></td>
+<td><code>int</code> or one <code>int</code> per vehicle</td>
+<td>Depot node.</td>
+</tr>
+<tr>
+<td><code>vehicle_costs</code></td>
+<td>one value per vehicle or <code>None</code></td>
+<td>Cost charged when the vehicle is used. <code>None</code> is zero.</td>
+</tr>
+<tr>
+<td><code>time_windows</code></td>
+<td>nodes × 2 array or <code>None</code></td>
+<td>Earliest and latest start of service at each node. The earliest time must be finite, and the latest may be <code>inf</code>. At a depot, the window bounds the departure and return of its vehicles.</td>
+</tr>
+<tr>
+<td><code>service_times</code></td>
+<td>one value per node or <code>None</code></td>
+<td>Non-negative duration of service, applied with <code>time_windows</code>. <code>None</code> is zero.</td>
+</tr>
+<tr>
+<td><code>travel_times</code></td>
+<td>nodes × nodes array or <code>None</code></td>
+<td>Non-negative duration of the move, applied with <code>time_windows</code>, where <code>inf</code> forbids the move. <code>None</code> uses <code>distances</code>, which must then be non-negative.</td>
+</tr>
+<tr>
+<td><code>pickups_deliveries</code></td>
+<td>iterable of <code>(pickup, delivery, quantity)</code> or <code>None</code></td>
+<td>Non-negative quantity collected at one customer and delivered to another by the same vehicle, in that order. A node appears in at most one request.</td>
+</tr>
+<tr>
+<td><code>energy</code></td>
+<td>nodes × nodes array or <code>None</code></td>
+<td>Non-negative energy used by the move. <code>inf</code> forbids the move.</td>
+</tr>
+<tr>
+<td><code>battery_capacity</code></td>
+<td>number, or one value per vehicle</td>
+<td>Non-negative energy available at departure and after each charge. Required with <code>energy</code> and rejected without it.</td>
+</tr>
+<tr>
+<td><code>stations</code></td>
+<td>iterable of nodes or <code>None</code></td>
+<td>Charging nodes, each visited at most once. Add a copy of the node for each further visit. Requires <code>energy</code>.</td>
+</tr>
+<tr>
+<td><code>charging_rate</code></td>
+<td><code>float</code></td>
+<td>Non-negative time needed to charge one unit of energy. A charge always fills the battery.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations do not accept <code>time_windows</code>, <code>pickups_deliveries</code>, or <code>energy</code>.</p>
+<p>Returns <code>RoutingSolution</code>, whose <code>routes: list[list[int]]</code> lists the nodes each vehicle visits between leaving its depot and returning. An unused vehicle has an empty route.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">VehicleRouting</span>
+
+<span class="n">distances</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span> <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">7</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">VehicleRouting</span><span class="p">(</span><span class="n">distances</span><span class="p">,</span> <span class="n">demands</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="n">capacities</span><span class="o">=</span><span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">6</span><span class="p">])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">routes</span><span class="p">)</span>  <span class="c1"># [[1, 2], [3]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 23.0</span>
+</code></pre></div>
+<h2 id="network-flow-and-design">Network flow and design</h2>
+<p>These classes build linear or mixed-integer linear models and have no binary formulation. <code>MinimumCostFlow</code>, <code>MulticommodityFlow</code>, and <code>NetworkDesign</code> read named edge attributes, so their edge lists hold <code>(u, v)</code> or <code>(u, v, {attribute: value})</code>.</p>
+<h3 id="class-minimumcostflow">Class: <code>MinimumCostFlow</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MinimumCostFlow(graph, supplies)
+</code></pre></div>
+<p>Send flow from supply nodes to demand nodes through a directed network at minimum cost.</p>
+<div class="arithmatex">\[
+\min_f\sum_{e}c_ef_e,\qquad \sum_{e\in\delta^+(v)}f_e-\sum_{e\in\delta^-(v)}f_e=s_v\ \ \forall v,\quad 0\le f_e\le u_e
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Attribute <code>weight</code> is the cost <span class="arithmatex">\(c_e\)</span> of one unit of flow, default 0. <code>capacity</code> is the non-negative limit <span class="arithmatex">\(u_e\)</span>, default unlimited. The pairs of an edge list are directed from <code>u</code> to <code>v</code>.</td>
+</tr>
+<tr>
+<td><code>supplies</code></td>
+<td>mapping</td>
+<td>Node to net supply <span class="arithmatex">\(s_v\)</span>, negative for a demand. Nodes not listed have supply 0. The supplies must sum to zero.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>LP</code> (default), <code>MILP</code>. The MILP formulation requires integer flows. The LP has an integer optimum when all supplies and capacities are integers.</p>
+<p>Returns <code>FlowSolution</code>, whose <code>flows: dict</code> maps each arc that carries flow to its amount.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MinimumCostFlow</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MinimumCostFlow</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"plant"</span><span class="p">,</span> <span class="s2">"hub"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"plant"</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">6</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"hub"</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">8</span><span class="p">}),</span>
+    <span class="p">],</span>
+    <span class="n">supplies</span><span class="o">=</span><span class="p">{</span><span class="s2">"plant"</span><span class="p">:</span> <span class="mi">12</span><span class="p">,</span> <span class="s2">"store"</span><span class="p">:</span> <span class="o">-</span><span class="mi">12</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">flows</span><span class="p">)</span>  <span class="c1"># {('plant', 'hub'): 8.0, ('plant', 'store'): 4.0, ('hub', 'store'): 8.0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 48.0</span>
+</code></pre></div>
+<h3 id="class-multicommodityflow">Class: <code>MulticommodityFlow</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MulticommodityFlow(graph, commodities)
+</code></pre></div>
+<p>Route several commodities through one directed network at minimum cost. The commodities share the capacity of each arc.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Attributes <code>weight</code> and <code>capacity</code> as in <code>MinimumCostFlow</code>. The capacity limits the sum over all commodities.</td>
+</tr>
+<tr>
+<td><code>commodities</code></td>
+<td>iterable of <code>(source, sink, demand)</code></td>
+<td>Non-negative amount to send from source to sink.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>LP</code> (default), <code>MILP</code>. The MILP formulation requires integer flows.</p>
+<p>Returns <code>FlowSolution</code>, whose <code>flows: dict[int, dict]</code> maps each commodity index to the flow on each arc it uses.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MulticommodityFlow</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MulticommodityFlow</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">5</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">5</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"weight"</span><span class="p">:</span> <span class="mi">4</span><span class="p">}),</span>
+    <span class="p">],</span>
+    <span class="n">commodities</span><span class="o">=</span><span class="p">[(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="mi">3</span><span class="p">)],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">flows</span><span class="p">)</span>  <span class="c1"># {0: {('a', 'b'): 2.0, ('b', 'c'): 2.0, ('a', 'c'): 2.0}, 1: {('a', 'b'): 3.0}}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 15.0</span>
+</code></pre></div>
+<h3 id="class-minimumspanningtree">Class: <code>MinimumSpanningTree</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MinimumSpanningTree(graph)
+</code></pre></div>
+<p>Select edges of minimum total weight that connect all nodes without a cycle. For a disconnected graph, the result is one tree per connected component. <code>graph</code> is a <a href="#graph-inputs">graph</a>.</p>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>TreeSolution</code>, whose <code>edges: list[tuple]</code> holds the selected edges.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MinimumSpanningTree</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MinimumSpanningTree</span><span class="p">([(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">,</span> <span class="mi">3</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">edges</span><span class="p">)</span>  <span class="c1"># [('a', 'b'), ('b', 'c'), ('c', 'd')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 6.0</span>
+</code></pre></div>
+<h3 id="class-steinertree">Class: <code>SteinerTree</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SteinerTree(graph, terminals)
+</code></pre></div>
+<p>Select edges of minimum total weight that connect the terminals. The tree may pass through other nodes.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Edge weights must be non-negative.</td>
+</tr>
+<tr>
+<td><code>terminals</code></td>
+<td>iterable of nodes</td>
+<td>One or more nodes of the graph, all in the same connected component.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>SteinerSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>edges</code></td>
+<td><code>list[tuple]</code></td>
+<td>Selected edges.</td>
+</tr>
+<tr>
+<td><code>steiner_nodes</code></td>
+<td><code>list</code></td>
+<td>Nodes of the tree that are not terminals.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SteinerTree</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SteinerTree</span><span class="p">(</span>
+    <span class="p">[(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"s"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"s"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"s"</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">3</span><span class="p">)],</span>
+    <span class="n">terminals</span><span class="o">=</span><span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">edges</span><span class="p">)</span>  <span class="c1"># [('a', 's'), ('b', 's'), ('c', 's')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">steiner_nodes</span><span class="p">)</span>  <span class="c1"># ['s']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 3.0</span>
+</code></pre></div>
+<h3 id="class-rectilinearsteinertree">Class: <code>RectilinearSteinerTree</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">RectilinearSteinerTree(points)
+</code></pre></div>
+<p>Connect points in the plane with horizontal and vertical segments of minimum total length. The model is built on the Hanan grid of the points, which contains an optimal tree. <code>points</code> is a non-empty iterable of finite <code>(x, y)</code> pairs.</p>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>SteinerSolution</code>, with the fields of <code>SteinerTree</code>. Nodes are <code>(x, y)</code> tuples of <code>float</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">RectilinearSteinerTree</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">RectilinearSteinerTree</span><span class="p">([(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">steiner_nodes</span><span class="p">)</span>  <span class="c1"># [(1.0, 1.0)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 4.0</span>
+</code></pre></div>
+<h3 id="class-networkdesign">Class: <code>NetworkDesign</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">NetworkDesign(graph, *, demands=None, connectivity=None)
+</code></pre></div>
+<p>Choose the edges to build so that all demands can be routed and all connectivity requirements hold, at minimum construction and routing cost.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="#graph-inputs">graph</a></td>
+<td>Attribute <code>fixed_cost</code> is paid when the edge is built, default 0. <code>weight</code> is the cost of one unit of flow, default 0. <code>capacity</code> is the non-negative limit on the total flow, default unlimited. Edges are undirected unless the input is a directed NetworkX graph.</td>
+</tr>
+<tr>
+<td><code>demands</code></td>
+<td>iterable of <code>(source, sink, amount)</code> or <code>None</code></td>
+<td>Non-negative flows between nodes of the graph.</td>
+</tr>
+<tr>
+<td><code>connectivity</code></td>
+<td>iterable of <code>(u, v, k)</code> or <code>None</code></td>
+<td>Number of edge-disjoint paths that the built network must contain between two nodes, a non-negative integer.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>NetworkDesignSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>edges</code></td>
+<td><code>list[tuple]</code></td>
+<td>Built edges.</td>
+</tr>
+<tr>
+<td><code>flows</code></td>
+<td><code>dict[int, dict]</code></td>
+<td>Flow of each demand on each arc it uses, by demand index.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetworkDesign</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">NetworkDesign</span><span class="p">(</span>
+    <span class="p">[</span>
+        <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">14</span><span class="p">,</span> <span class="s2">"weight"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">10</span><span class="p">}),</span>
+    <span class="p">],</span>
+    <span class="n">demands</span><span class="o">=</span><span class="p">[(</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">edges</span><span class="p">)</span>  <span class="c1"># [('a', 'b'), ('b', 'c')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">flows</span><span class="p">)</span>  <span class="c1"># {0: {('a', 'b'): 2.0, ('b', 'c'): 2.0}}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 14.0</span>
+</code></pre></div></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="api-formats.html"><span>Previous</span><strong>Representation utility API</strong></a><a class="pager-card next" href="api-templates-industrial.html"><span>Next</span><strong>Industrial template API reference</strong></a></div></footer></main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#common-interface">Common interface</a><a class="toc-level-3" href="#attribute-formulations">Attribute: formulations</a><a class="toc-level-3" href="#method-to_model">Method: to_model</a><a class="toc-level-3" href="#method-solve">Method: solve</a><a class="toc-level-3" href="#method-interpret">Method: interpret</a><a class="toc-level-2" href="#class-solution">Class: Solution</a><a class="toc-level-2" href="#input-conventions">Input conventions</a><a class="toc-level-3" href="#graph-inputs">Graph inputs</a><a class="toc-level-2" href="#assignment">Assignment</a><a class="toc-level-3" href="#class-linearassignment">Class: LinearAssignment</a><a class="toc-level-3" href="#class-generalizedassignment">Class: GeneralizedAssignment</a><a class="toc-level-3" href="#class-quadraticassignment">Class: QuadraticAssignment</a><a class="toc-level-2" href="#graph-partitioning-and-colouring">Graph partitioning and colouring</a><a class="toc-level-3" href="#class-maxcut">Class: MaxCut</a><a class="toc-level-3" href="#class-graphpartitioning">Class: GraphPartitioning</a><a class="toc-level-3" href="#class-numberpartitioning">Class: NumberPartitioning</a><a class="toc-level-3" href="#class-graphcoloring">Class: GraphColoring</a><a class="toc-level-2" href="#knapsack-and-bin-packing">Knapsack and bin packing</a><a class="toc-level-3" href="#class-knapsack">Class: Knapsack</a><a class="toc-level-3" href="#class-multipleknapsack">Class: MultipleKnapsack</a><a class="toc-level-3" href="#class-binpacking">Class: BinPacking</a><a class="toc-level-2" href="#set-selection">Set selection</a><a class="toc-level-3" href="#class-setcover">Class: SetCover</a><a class="toc-level-3" href="#class-setpacking">Class: SetPacking</a><a class="toc-level-3" href="#class-setpartitioning">Class: SetPartitioning</a><a class="toc-level-3" href="#class-maximumcoverage">Class: MaximumCoverage</a><a class="toc-level-2" href="#vertex-selection">Vertex selection</a><a class="toc-level-3" href="#class-maximumindependentset">Class: MaximumIndependentSet</a><a class="toc-level-3" href="#class-maximumclique">Class: MaximumClique</a><a class="toc-level-3" href="#class-minimumvertexcover">Class: MinimumVertexCover</a><a class="toc-level-2" href="#matching-and-satisfiability">Matching and satisfiability</a><a class="toc-level-3" href="#class-matching">Class: Matching</a><a class="toc-level-3" href="#class-hypergraphmatching">Class: HypergraphMatching</a><a class="toc-level-3" href="#class-maxsat">Class: MaxSAT</a><a class="toc-level-2" href="#scheduling">Scheduling</a><a class="toc-level-3" href="#class-jobshop">Class: JobShop</a><a class="toc-level-2" href="#routing">Routing</a><a class="toc-level-3" href="#class-travelingsalesman">Class: TravelingSalesman</a><a class="toc-level-3" href="#class-vehiclerouting">Class: VehicleRouting</a><a class="toc-level-2" href="#network-flow-and-design">Network flow and design</a><a class="toc-level-3" href="#class-minimumcostflow">Class: MinimumCostFlow</a><a class="toc-level-3" href="#class-multicommodityflow">Class: MulticommodityFlow</a><a class="toc-level-3" href="#class-minimumspanningtree">Class: MinimumSpanningTree</a><a class="toc-level-3" href="#class-steinertree">Class: SteinerTree</a><a class="toc-level-3" href="#class-rectilinearsteinertree">Class: RectilinearSteinerTree</a><a class="toc-level-3" href="#class-networkdesign">Class: NetworkDesign</a></div></aside>
+</div>
+<div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

@@ -193,7 +193,7 @@ Return the compiler's automatic hard-constraint weight as `float` without changi
 to_qubo_triplets(*, matrix_format='symmetric', continuous_bits=None, continuous_precision=None, max_bits=20, strict_penalties=False)
 ```
 
-Return `(rows, columns, coefficients, offset)`: one-dimensional NumPy `int64`, `int64`, and `float64` arrays of equal length, plus a `float` offset. Indices address the latest `qubo_variable_names`, including generated encoding variables. `"upper"` stores direct polynomial coefficients; `"symmetric"` splits off-diagonal coefficients across mirrored entries. The represented energy is normalized to minimization, including the offset for source MAX models.
+Return `(rows, columns, coefficients, offset)`: one-dimensional NumPy `int64`, `int64`, and `float64` arrays of equal length, plus a `float` offset. Indices address the latest `qubo_variable_names`, including generated encoding variables. `"upper"` stores direct polynomial coefficients; `"symmetric"` splits off-diagonal coefficients across mirrored entries and raises `InvalidQUBOError` for one with no exact binary64 half. The represented energy is normalized to minimization, including the offset for source MAX models.
 
 `continuous_bits`, `continuous_precision`, and `max_bits` control finite domain encoding; neither continuous resolution option is inferred. `max_bits=20` limits each continuous variable's encoding. `strict_penalties` is a Boolean. See [QUBO encoding options](qubo-modeller.md) for exact resolution and domain rules. Compilation failures restore the prior compiled state; no partial decoding map is published.
 
@@ -213,7 +213,7 @@ Return `(dict[tuple[int, int], float], float)` containing QUBO coefficients and 
 to_ising_dict(**compile_options)
 ```
 
-Return a dictionary with `problem_type="ISING"`, `num_variables: int`, `sense: "MIN" | "MAX"`, `offset: float`, `variable_names: list[str]`, `linear: dict[int, float]`, and `quadratic: dict[tuple[int, int], float]`. Coefficients and offset retain the source objective sense. Native spin models accept no compile options. Other supported sources compile through upper QUBO; pass its encoding/penalty options, excluding `matrix_format`. Mixed spin/non-spin sources fail. See [Ising conventions](ising-modeller.md).
+Return a dictionary with `problem_type="ISING"`, `num_variables: int`, `sense: "MIN" | "MAX"`, `offset: float`, `variable_names: tuple[str, ...]`, `linear: dict[int, float]`, and `quadratic: dict[tuple[int, int], float]`. Coefficients and offset retain the source objective sense. Native spin models accept no compile options. Other supported sources compile through upper QUBO; pass its encoding/penalty options, excluding `matrix_format`. Mixed spin/non-spin sources fail. See [Ising conventions](ising-modeller.md).
 
 #### Method: `to_hubo_dict`
 
@@ -629,7 +629,7 @@ Return `Expression`: the symbolic sum of all variables when no pattern is suppli
 Binary(name)
 ```
 
-Binary decision variable with domain ``{0, 1}``.
+Binary decision variable with domain `{0, 1}`.
 
 ## Class: `Spin`
 
@@ -637,7 +637,7 @@ Binary decision variable with domain ``{0, 1}``.
 Spin(name)
 ```
 
-An Ising spin decision variable with domain ``{-1, +1}``.
+An Ising spin decision variable with domain `{-1, +1}`.
 
 ## Class: `Integer`
 
@@ -645,7 +645,7 @@ An Ising spin decision variable with domain ``{-1, +1}``.
 Integer(name, lower_bound=0, upper_bound=None)
 ```
 
-Integer decision variable over declared bounds.
+Integer decision variable over declared bounds. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Class: `Continuous`
 
@@ -653,7 +653,7 @@ Integer decision variable over declared bounds.
 Continuous(name, lower_bound=0.0, upper_bound=inf)
 ```
 
-Continuous decision variable over a real interval.
+Continuous decision variable over a real interval. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Class: `SemiContinuous`
 
@@ -661,7 +661,7 @@ Continuous decision variable over a real interval.
 SemiContinuous(name, lower_bound, upper_bound)
 ```
 
-Decision variable equal to zero or within a positive interval.
+Decision variable equal to zero or within a positive interval. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Class: `SemiInteger`
 
@@ -669,7 +669,7 @@ Decision variable equal to zero or within a positive interval.
 SemiInteger(name, lower_bound, upper_bound)
 ```
 
-Integer decision variable equal to zero or within a positive interval.
+Integer decision variable equal to zero or within a positive interval. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Class: `Fraction`
 
@@ -677,7 +677,7 @@ Integer decision variable equal to zero or within a positive interval.
 Fraction(name, lower_bound, upper_bound, precision_decimals=2)
 ```
 
-Fixed-point decimal decision variable with explicit precision.
+Fixed-point decimal decision variable with explicit precision. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Class: `Mixed`
 
@@ -685,7 +685,7 @@ Fixed-point decimal decision variable with explicit precision.
 Mixed(name, valid_discrete_values, continuous_range)
 ```
 
-Decision variable over the union of discrete values and a real interval.
+Decision variable over the union of discrete values and a real interval. Allowed bounds and values are in the [variable contracts](#class-variable).
 
 ## Function: `create_binary_array`
 
@@ -693,7 +693,7 @@ Decision variable over the union of discrete values and a real interval.
 create_binary_array(prefix, size)
 ```
 
-Return ``size`` binary variables named from ``prefix``.
+Return `list[Binary]` with `size` variables named `prefix_0`, `prefix_1`, and so on. See the [input rules](#class-variable).
 
 ## Function: `create_spin_array`
 
@@ -701,7 +701,7 @@ Return ``size`` binary variables named from ``prefix``.
 create_spin_array(prefix, size)
 ```
 
-Return ``size`` spin variables named from ``prefix``.
+Return `list[Spin]` with `size` variables named `prefix_0`, `prefix_1`, and so on. See the [input rules](#class-variable).
 
 ## Class: `Variable`
 
@@ -1043,9 +1043,9 @@ Accept a tuple-key binary polynomial dictionary using the [HUBO validation and c
 
 `sense` is case-insensitive `"MIN"` or `"MAX"`, without whitespace stripping. MAX negates the source polynomial to form a minimizing target. `matrix_format` follows the [QUBO format rules](api-formats.md). `auxiliary_prefix` must be a nonempty string; generated names append `_<integer>` and avoid existing labels. With `variable_names=None`, source labels are ordered by `(type(label).__name__, repr(label))`. An explicit tuple/list must contain unique nonempty single-line strings covering every active source label; additional names retain isolated variables in the specified order.
 
-The reduction repeatedly selects the most frequent pair among higher-order terms, breaking ties by the label order, and shares its auxiliary across all such terms. Each product `z=x*y` adds `strength*(x*y - 2*x*z - 2*y*z + 3*z)`. If `R` is the sum of absolute nonconstant coefficients after product substitution and before penalties, the minimum accepted strength is `max(1, R + max(1, R*1e-6))`. `None` selects that value; an explicit strength must be a finite real value at least that large, even when no auxiliary is needed. This preserves exact minimizing assignments; it does not guarantee a heuristic solver finds one.
+The reduction repeatedly selects a pair of variables from the terms above degree two and shares its auxiliary across all such terms. It prefers a pair whose penalty adds to the existing pair coefficient without rounding, then the most frequent pair, then the label order. Each product `z=x*y` adds `strength*(x*y - 2*x*z - 2*y*z + 3*z)`. If `R` is the sum of the absolute coefficients of the source terms above degree two, the minimum accepted strength is `R + max(1, R*1e-6)`. `None` selects that minimum, rounded up where necessary so that the penalty coefficients are exact in binary64. An explicit strength must be a finite real value at least as large as the minimum, even when no auxiliary is needed. This preserves exact minimizing assignments; it does not guarantee a heuristic solver finds one.
 
-Malformed polynomial data, initial canonicalization overflow, or invalid sense/prefix raise `ValueError`. Invalid names or matrix formats raise `InvalidQUBOError`. Insufficient strength or coefficient aggregation overflow during reduction raises `ModelCompilationError`; final QUBO formatting can raise `InvalidQUBOError`.
+Malformed polynomial data, initial canonicalization overflow, or invalid sense/prefix raise `ValueError`. Invalid names or matrix formats raise `InvalidQUBOError`. An insufficient strength, a coefficient overflow during reduction, or rounding that could change which assignment is optimal raises `ModelCompilationError`; final QUBO formatting can raise `InvalidQUBOError`.
 
 ## Function: `qubo_to_milp`
 
@@ -1077,7 +1077,7 @@ qubo_to_ising(qubo, *, num_variables=None, constant=0.0, variable_names=None) ->
 
 Return `QUBOToIsingConvert` using `x=(1+s)/2`. The `qubo`, `num_variables`, `constant`, and optional `variable_names` contracts match [`qubo_to_milp`](#function-qubo_to_milp), except omitted names remain `()` and maps then use integer indices. This is an energy-preserving substitution; the function has no source-sense argument and the result defaults to `original_sense="MIN"`.
 
-For canonical direct coefficient `q_ii`, add `q_ii/2` to field `i` and the offset. For `q_ij` with `i<j`, add `q_ij/4` to coupling `(i,j)`, both fields, and the offset. Include the supplied constant exactly once. Aggregation overflow or a nonzero term underflowing during division raises `InvalidQUBOError`, as do malformed inputs.
+For canonical direct coefficient `q_ii`, add `q_ii/2` to field `i` and the offset. For `q_ij` with `i<j`, add `q_ij/4` to coupling `(i,j)`, both fields, and the offset. Include the supplied constant exactly once. Malformed inputs, aggregation overflow, a coefficient that cannot be divided exactly, and rounding that loses a contribution or could change which assignment is optimal raise `InvalidQUBOError`.
 
 ## Function: `ising_to_qubo`
 
@@ -1089,7 +1089,7 @@ Return `IsingToQUBOConvert` using `s=2*x-1` for the stored Ising energy. `linear
 
 For canonical off-diagonal `J_ij`, the direct binary interaction is `4*J_ij`; each binary diagonal receives `2*h_i - 2*sum(J_ij incident to i)`. The offset becomes `constant - sum(h_i) + sum(J_ij)` after folding Ising diagonals. `matrix_format="symmetric"` splits direct binary interactions between mirrored entries; `"upper"` stores each once. `original_sense` accepts case-insensitive `MIN`/`MAX` without stripping and records interpretation only: it does not negate the supplied coefficients. For an original MAX objective, pass its minimizing Ising representation and record `MAX` so `source_objective()` restores the sign.
 
-Invalid coefficients, indices, count, names, format, sense, or unrepresentable aggregation raise `InvalidQUBOError`. A noniterable `linear` argument raises `TypeError`.
+Invalid coefficients, indices, count, names, format, or sense raise `InvalidQUBOError`, as does rounding that loses a contribution or could change which assignment is optimal. A noniterable `linear` argument raises `TypeError`.
 
 ## Class: `HUBOToQUBOConvert`
 
@@ -1393,7 +1393,7 @@ Return `float`: `energy(sample)` for source `MIN`, or its negation for source `M
 hubo_to_ising(polynomial, *, sense='MIN', **options) -> qpiai_opt.opt_modeller.converters.HUBOToIsingConvert
 ```
 
-Apply `hubo_to_qubo(polynomial, sense=sense, **options)` followed by `qubo_to_ising` with its count, names, and offset. `options` accepts `strength`, `auxiliary_prefix`, `matrix_format`, and `variable_names` with the contracts above; unknown options raise `TypeError`. Return `HUBOToIsingConvert` retaining both transformations, the full Ising register, source binary decoding, source-objective evaluation, and `complete_sample()` for product auxiliaries. Polynomial, strength, coefficient, and sample errors follow those underlying converters. No solver runs.
+Apply `hubo_to_qubo(polynomial, sense=sense, **options)` followed by `qubo_to_ising` with its count, names, and offset. `options` accepts `strength`, `auxiliary_prefix`, `matrix_format`, and `variable_names` with the contracts above; unknown options raise `TypeError`. Labels must be nonempty single-line strings; other labels raise `InvalidQUBOError`. Return `HUBOToIsingConvert` retaining both transformations, the full Ising register, source binary decoding, source-objective evaluation, and `complete_sample()` for product auxiliaries. Polynomial, strength, coefficient, and sample errors follow those underlying converters. No solver runs.
 
 ## Class: `HUBOToIsingConvert`
 

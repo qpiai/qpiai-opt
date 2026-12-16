@@ -36,7 +36,7 @@ Accept one-dimensional array-like `rows`, `cols`, and `coefficients` of equal le
 
 Return `(rows, cols, coefficients)` as new one-dimensional NumPy arrays with equal length and lexicographically sorted coordinates. Coefficients have dtype `float64`. Symmetric output has `int64` indices; upper output retains the index width selected by SciPy for the canonical matrix, commonly `int32` for smaller shapes and `int64` when required.
 
-Every input triplet contributes directly to its monomial: duplicate coordinates and mirrored pairs are added, then zero totals are removed. `matrix_format` selects the output representation, not an instruction to halve the input twice. Thus two mirrored values `q/2` become one upper coefficient `q`, or two symmetric values `q/2`. Invalid shapes, values, sizes, formats, aggregation overflow, or symmetrization that erases a nonzero coefficient raise `InvalidQUBOError`.
+Every input triplet contributes directly to its monomial: duplicate coordinates and mirrored pairs are added, then zero totals are removed. `matrix_format` selects the output representation, not an instruction to halve the input twice. Thus two mirrored values `q/2` become one upper coefficient `q`, or two symmetric values `q/2`. Invalid shapes, values, sizes, formats, aggregation overflow, or a symmetric off-diagonal coefficient with no exact binary64 half raise `InvalidQUBOError`.
 
 ## Function: `to_scipy_sparse`
 

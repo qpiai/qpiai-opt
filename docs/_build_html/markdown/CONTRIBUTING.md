@@ -2,13 +2,13 @@
 
 Thank you for improving QpiAI Opt. Changes should preserve mathematical meaning, keep local and paid execution boundaries explicit, and avoid adding a second modelling system where an adapter is sufficient.
 
-Development takes place in [qpiai/qpiai-opt](https://github.com/qpiai/qpiai-opt). Search [existing issues](https://github.com/qpiai/qpiai-opt/issues) before reporting a [defect](REPORTING_BUGS.md) or proposing a [feature](FEATURE_REQUESTS.md). Fork the repository, create a branch from `main`, and submit a pull request describing the problem, resulting behavior, and verification. Documentation corrections are welcome through the same process.
+Development takes place in [qpiai/qpiai-opt](https://github.com/qpiai/qpiai-opt). Search [existing issues](https://github.com/qpiai/qpiai-opt/issues) before reporting a [defect](REPORTING_BUGS.md) or proposing a [feature](FEATURE_REQUESTS.md). Fork the repository, create a branch from `main`, and submit a pull request describing the problem, resulting behaviour, and verification. Documentation corrections are welcome through the same process.
 
 Guided by William of Ockham's razor (the YAGNI principle).
 
 ## Development setup
 
-Python 3.10–3.14 is supported. The public source tree contains the modelling, interoperability, and platform SDK. Local execution uses the native runtime included in official SDK wheels. Install `uv`, then run these commands from the repository root:
+Python 3.11–3.14 is supported. The public source tree contains the modelling, interoperability, and platform SDK. Local execution uses the native runtime included in official SDK wheels. Install `uv`, then run these commands from the repository root:
 
 ```bash
 uv sync --group dev --no-install-project
@@ -29,12 +29,12 @@ uv run --no-sync ruff format --check .
 
 `--no-install-project` installs dependencies without building the checkout. `--no-sync` runs commands without automatically synchronizing the environment.
 
-Tests must be deterministic and must not submit paid platform work. Use controlled HTTP failures to check error handling. Native execution checks require a registered Opt key and connectivity; local gate-based optimization checks require an active QCloud credential and connectivity. Obtain a free Opt API key at [QpiAI Opt](https://opt.qpiai.tech/) or a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). Keep credentials in an ignored local `.env` file.
+Tests must be deterministic and must not submit paid platform work. Use controlled HTTP failures to check error handling. Native execution checks require connectivity and a free Opt API key from [QpiAI Opt](https://opt.qpiai.tech/). Gate-based optimization checks on the local simulator or a QCloud simulator require connectivity and a free QCloud API key from [QpiAI QCloud](https://qcloud.qpiai.tech/). QPU execution uses the Opt key and is paid platform work. Keep credentials in an ignored local `.env` file.
 
 ## Changes and pull requests
 
-1. Open or reference an issue for behavior changes.
-2. Keep each change focused and add tests for success and failure behavior.
+1. Open or reference an issue for behaviour changes.
+2. Keep each change focused and add tests for success and failure behaviour.
 3. Update the applicable reference page and runnable example.
 4. Describe changes to mathematical semantics, API signatures, serialization, dependencies, or platform resource use.
 5. Include the relevant validation results and update the affected documentation.

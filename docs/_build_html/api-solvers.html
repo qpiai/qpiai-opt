@@ -23,7 +23,7 @@
 <div class="top-actions"><button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle color theme">◐</button><a class="icon-button" href="https://github.com/qpiai/qpiai-opt" aria-label="QpiAI Opt source repository" rel="noreferrer">↗</a></div>
 </header>
 <div class="shell">
-<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="active" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
+<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="templates.html">Problem templates</a><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="" href="api-templates.html">Combinatorial template API reference</a><a class="" href="api-templates-industrial.html">Industrial template API reference</a><a class="active" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
 <main class="main" id="content"><div class="breadcrumbs"><a href="index.html">Docs</a><span aria-hidden="true">&gt;</span><span>Reference</span><span aria-hidden="true">&gt;</span><span>Common solver API reference</span></div><article class="doc-content"><h1 id="common-solver-api-reference">Common solver API reference</h1>
 <p>Import routing, local execution, platform records, and automation operations from <code>qpiai_opt.opt_solvers</code>. Solver-specific classes use their problem-class subpackages.</p>
 <div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span><span class="p">,</span> <span class="n">classify</span><span class="p">,</span> <span class="n">inspect</span><span class="p">,</span> <span class="n">solve</span>
@@ -40,15 +40,15 @@
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Client(*, api_key: 'Optional[str]' = None, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, base_url: 'str' = 'https://opt-server.qpiai.tech/api', timeout: 'float' = 60.0, session: 'Optional[requests.Session]' = None) -&gt; 'None'
 </code></pre></div>
 <p>Authenticated client for QpiAI Platform resources, jobs, and storage.</p>
-<p>Public class attributes: <code>DEFAULT_URL = "https://opt-server.qpiai.tech/api"</code> and <code>DEFAULT_EXPERIMENT_NAME = "Default Experiment"</code>.</p>
+<p>Public class attributes: <code>DEFAULT_URL = "https://opt-server.qpiai.tech/api"</code>, <code>DEFAULT_EXPERIMENT_NAME = "Default Experiment"</code>, and <code>MAX_UPLOAD_BYTES = 262144000</code>, the 250 MiB limit that <code>upload_file()</code> enforces.</p>
 <p>Construction is keyword-only and performs no HTTP request. <code>api_key</code> must be a nonempty string despite its <code>None</code> signature default; it is stripped and stored. The SDK does not load a key from an environment variable automatically. <code>base_url</code>, optional experiment selectors, and the positive finite non-Boolean <code>timeout</code> are validated locally. <code>experiment_name=None</code> selects the default name. <code>session</code> is an optional <code>requests.Session</code>; a supplied session remains caller-owned. See <a href="platform-client.html#construction">construction and transport</a>.</p>
 <h3 id="shared-argument-and-failure-rules">Shared argument and failure rules</h3>
 <p>These rules apply to the client methods below unless a method states a narrower contract:</p>
 <ul>
 <li>IDs inserted into URL paths are nonempty stripped strings using only ASCII letters, digits, <code>.</code>, <code>_</code>, <code>-</code>, and <code>~</code>; <code>.</code> and <code>..</code> are rejected. Other names, role strings, email selectors, and search strings must be nonempty after stripping. Email syntax and allowed roles remain server policy.</li>
 <li><code>description</code> accepts any string, including <code>""</code>; it is not stripped. Pagination takes positive non-Boolean integral values and normalizes them to Python integers. Boolean options require Python <code>bool</code> values.</li>
-<li>Optional request <code>timeout=None</code> uses the client default; a supplied scalar must be finite and positive. Request timeouts control connection/read waits, not total elapsed download time. Job monitoring has a separate budget; see <a href="platform-client.html#timeouts">timeouts</a>.</li>
-<li>Invalid SDK arguments raise <code>ValueError</code>. HTTP <code>401</code> raises <code>AuthenticationError</code>; other HTTP error responses raise <code>APIError</code>. Transport exceptions from Requests propagate. Invalid JSON or the wrong top-level object/array shape raises <code>APIError</code>; malformed typed records raise Pydantic validation errors. Server authorization applies to every operation.</li>
+<li>Optional request <code>timeout=None</code> uses the client default; a supplied scalar must be finite, positive, and below the operating system's limit, <code>threading.TIMEOUT_MAX</code>. Request timeouts control connection/read waits, not total elapsed download time. Job monitoring has a separate budget; see <a href="platform-client.html#timeouts">timeouts</a>.</li>
+<li>Invalid SDK arguments raise <code>ValueError</code>; a <code>hardware</code> or <code>tier</code> that is not a string raises <code>TypeError</code>. HTTP <code>401</code> raises <code>AuthenticationError</code> when the key is rejected, and <code>APIError</code> when the key is valid but has no access to the requested record. Other HTTP error responses raise <code>APIError</code>. Transport exceptions from Requests propagate. Invalid JSON or the wrong top-level object/array shape raises <code>APIError</code>; malformed typed records raise Pydantic validation errors. Server authorization applies to every operation.</li>
 <li>Methods returning <code>dict[str, Any]</code> preserve the endpoint's acknowledgement or raw record; keys are not a uniform schema. Typed returns use the <a href="#platform-record-conventions">platform record contracts</a>. The client has no automatic write retry or server-side idempotency guarantee.</li>
 </ul>
 <p>All methods below use the configured platform transport. Local-solver authentication is a separate runtime operation and does not inherit a custom client <code>base_url</code> or session.</p>
@@ -70,9 +70,9 @@
 </code></pre></div>
 <p>Return a strict Boolean input. Other values raise <code>ValueError</code> using <code>name</code> to identify the argument.</p>
 <h4 id="method-validate_scheduled_at">Method: <code>validate_scheduled_at</code></h4>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">validate_scheduled_at(value: 'str') -&gt; 'str'
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">validate_scheduled_at(value: 'Union[str, datetime]') -&gt; 'str'
 </code></pre></div>
-<p>Return the stripped ISO 8601 timestamp string after verifying that it contains a timezone offset. A trailing <code>Z</code> is accepted; empty, malformed, or timezone-naive values raise <code>ValueError</code>.</p>
+<p>Return the timestamp as RFC 3339 text after verifying that it carries a timezone; an offset with seconds, which RFC 3339 cannot express, is restated in UTC. Accepts an ISO 8601 string, where a trailing <code>Z</code> is accepted, or a timezone-aware <code>datetime</code>; empty, malformed, or timezone-naive values raise <code>ValueError</code>.</p>
 <h4 id="method-validate_timeout">Method: <code>validate_timeout</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">validate_timeout(value: 'float', name: 'str' = 'timeout') -&gt; 'float'
 </code></pre></div>
@@ -88,7 +88,7 @@
 <h4 id="method-me">Method: <code>me</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">me(*, timeout: 'Optional[float]' = None) -&gt; 'Dict[str, Any]'
 </code></pre></div>
-<p>Return the authenticated user's raw <code>dict</code>. <code>timeout</code> optionally overrides the request timeout; no fixed user-field schema is imposed by this method.</p>
+<p>Return the authenticated user's <code>dict</code> with the subscription plan's price fields (<code>amount</code>, <code>currency_prices</code>, <code>gst_amount</code>, <code>price_per_seat</code>, <code>price_per_seat_currency_prices</code>, <code>total_prices</code>) removed. <code>timeout</code> optionally overrides the request timeout; no fixed user-field schema is imposed by this method.</p>
 <h4 id="method-get_api_key">Method: <code>get_api_key</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">get_api_key() -&gt; 'Dict[str, Any]'
 </code></pre></div>
@@ -314,38 +314,38 @@
 </code></pre></div>
 <p>Delete a problem and return the platform confirmation.</p>
 <h4 id="method-submit_job">Method: <code>submit_job</code></h4>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">submit_job(problem_id: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, scheduled_at: 'Optional[str]' = None, timeout: 'Optional[float]' = None) -&gt; 'JobSubmission'
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">submit_job(problem_id: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, scheduled_at: 'Optional[Union[str, datetime]]' = None, timeout: 'Optional[float]' = None, hardware: 'Optional[str]' = None, tier: 'Optional[str]' = None) -&gt; 'JobSubmission'
 </code></pre></div>
-<p>Submit the existing problem ID and return <code>JobSubmission</code>. Optional experiment selectors follow <a href="platform-client.html#experiment-selection">experiment precedence</a>; a supplied ID takes precedence over a name. Optional <code>compute_resource_id</code> pins a platform resource; <code>method</code> is a nonempty string passed to the service. <code>scheduled_at</code> requires a timezone-aware ISO 8601 string and requests scheduled submission. <code>timeout</code> applies independently to experiment lookup and job creation. This operation can consume credits and is not retried automatically.</p>
+<p>Submit the existing problem ID and return <code>JobSubmission</code>. Optional experiment selectors follow <a href="platform-client.html#experiment-selection">experiment precedence</a>; a supplied ID takes precedence over a name. Optional <code>compute_resource_id</code> pins a platform resource; <code>method</code> is a nonempty string passed to the service. <code>hardware</code> is <code>"auto"</code>, <code>"cpu"</code>, or <code>"gpu"</code> and <code>tier</code> is <code>"auto"</code> or a tier name; both ignore case and surrounding whitespace, and <code>"auto"</code> or <code>None</code> sends no restriction. <code>"qpu"</code> raises <code>ValueError</code> for either argument, because quantum devices run only <a href="quantum-optimization.html#qpu-execution-on-qpiai-opt">gate-based algorithms</a>. The platform rejects a hardware or tier the account cannot use. <code>scheduled_at</code> follows <code>validate_scheduled_at()</code>, must be in the future (a past time raises <code>ValueError</code> before any request), and requests scheduled submission. <code>timeout</code> applies independently to experiment lookup and job creation. This operation can consume credits and is not retried automatically. An acknowledgement that names a different problem raises <code>ValueError</code>, with a note that identifies the job to inspect.</p>
 <h4 id="method-schedule_job">Method: <code>schedule_job</code></h4>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">schedule_job(problem_id: 'str', scheduled_at: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None) -&gt; 'JobSubmission'
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">schedule_job(problem_id: 'str', scheduled_at: 'Union[str, datetime]', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, hardware: 'Optional[str]' = None, tier: 'Optional[str]' = None) -&gt; 'JobSubmission'
 </code></pre></div>
-<p>Schedule an existing problem and return <code>JobSubmission</code>. <code>scheduled_at</code> is required and follows <code>validate_scheduled_at()</code>. Experiment precedence, resource pinning, method validation, and paid-work implications match <code>submit_job()</code>; this method uses the client request timeout and the dedicated scheduling operation.</p>
+<p>Schedule an existing problem and return <code>JobSubmission</code>. <code>scheduled_at</code> is required, follows <code>validate_scheduled_at()</code>, and must be at least 10 minutes in the future; an earlier time raises <code>ValueError</code> before the request. Experiment precedence, resource pinning, method validation, hardware and tier, and paid-work implications match <code>submit_job()</code>; this method uses the client request timeout and the dedicated scheduling operation.</p>
 <h4 id="method-get_job">Method: <code>get_job</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">get_job(job_id: 'str', *, timeout: 'Optional[float]' = None) -&gt; 'Job'
 </code></pre></div>
-<p>Return a platform job by ID.</p>
+<p>Return a platform job by ID. If the returned record identifies a different job, raise <code>APIError</code>.</p>
 <h4 id="method-cancel_job">Method: <code>cancel_job</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">cancel_job(job_id: 'str') -&gt; 'Dict[str, Any]'
 </code></pre></div>
 <p>Request job cancellation and return the platform confirmation.</p>
 <h4 id="method-list_jobs">Method: <code>list_jobs</code></h4>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_jobs(*, page: 'int' = 1, page_size: 'int' = 10, period: 'Optional[str]' = None, status: 'Optional[JobStatus | str]' = None, compute_resource_id: 'Optional[str]' = None) -&gt; 'JobList'
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_jobs(*, page: 'int' = 1, page_size: 'int' = 10, period: 'Optional[str]' = None, status: 'Optional[JobStatus | str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, tier: 'Optional[str]' = None, search: 'Optional[str]' = None) -&gt; 'JobList'
 </code></pre></div>
-<p>Return <code>JobList</code> for the authenticated user. <code>page</code>/<code>page_size</code> are positive integers. Optional <code>period</code> and <code>compute_resource_id</code> are nonempty stripped strings. <code>status</code> accepts the five non-unknown <code>JobStatus</code> members or exactly their lowercase values, with surrounding whitespace ignored; uppercase strings and <code>"unknown"</code> raise <code>ValueError</code>.</p>
-<p><code>period</code> recognizes <code>daily</code>, <code>weekly</code>, and <code>monthly</code>; <code>None</code> leaves dates unrestricted. Other nonempty strings are forwarded but apply no time filter. See <a href="platform-client.html#reading-and-filtering-jobs">Reading and filtering jobs</a> for time boundaries and resource-filter scope.</p>
+<p>Return <code>JobList</code> for the authenticated user. <code>page</code>/<code>page_size</code> are positive integers. <code>period</code> is <code>daily</code>, <code>weekly</code>, or <code>monthly</code>, case and surrounding whitespace ignored; other values raise <code>ValueError</code>. <code>compute_resource_id</code> is a UUID string. <code>method</code> and <code>search</code> are nonempty stripped strings without control characters; <code>method</code> matches exactly, ignoring case. <code>tier</code> is a nonempty tier name, case ignored, such as <code>"T5"</code> or <code>"QPU"</code>. <code>search</code> matches part of a job's name or ID. <code>status</code> accepts the five non-unknown <code>JobStatus</code> members or their values, or the raw platform states <code>"scheduled"</code> and <code>"cancel_requested"</code>, in any case, with surrounding whitespace ignored; <code>"unknown"</code> and other values raise <code>ValueError</code>. The platform applies every filter before paging. A filter left as <code>None</code> is not applied.</p>
+<p>See <a href="platform-client.html#reading-and-filtering-jobs">Reading and filtering jobs</a> for time boundaries and resource-filter scope.</p>
 <h4 id="method-list_problem_jobs">Method: <code>list_problem_jobs</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_problem_jobs(problem_id: 'str', **params: 'Any') -&gt; 'JobList'
 </code></pre></div>
-<p>Return <code>JobList</code> for the supplied problem ID. Accepted <code>params</code> are only <code>page</code>, <code>page_size</code>, <code>period</code>, <code>status</code>, and <code>compute_resource_id</code>; unknown names raise <code>ValueError</code>. Pagination uses positive integers; period/resource filters are nonempty strings. Status and period choices match <code>list_jobs()</code>. The platform problem-job endpoint ignores <code>compute_resource_id</code>.</p>
+<p>Return <code>JobList</code> for the supplied problem ID. Accepted <code>params</code> are only <code>page</code>, <code>page_size</code>, <code>period</code>, and <code>status</code>; other names, including filters this endpoint does not apply, raise <code>ValueError</code>. Pagination uses positive integers. Status and period choices match <code>list_jobs()</code>.</p>
 <h4 id="method-list_experiment_jobs">Method: <code>list_experiment_jobs</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_experiment_jobs(experiment_id: 'Optional[str]' = None, *, experiment_name: 'Optional[str]' = None, **params: 'Any') -&gt; 'JobList'
 </code></pre></div>
-<p>Resolve the experiment using the standard ID/name precedence and return <code>JobList</code>. Accepted <code>params</code> and validation match <code>list_problem_jobs()</code>; lookup can use the per-client experiment-name cache.</p>
+<p>Resolve the experiment using the standard ID/name precedence and return <code>JobList</code>. Accepted <code>params</code> are those of <code>list_problem_jobs()</code> plus <code>compute_resource_id</code>; lookup can use the per-client experiment-name cache.</p>
 <h4 id="method-list_solvers">Method: <code>list_solvers</code></h4>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_solvers(*, method: 'Optional[str]' = None, active_only: 'bool' = False) -&gt; 'List[ComputeResource]'
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">list_solvers(*, method: 'Optional[str]' = None, hardware: 'Optional[str]' = None, active_only: 'bool' = False) -&gt; 'List[ComputeResource]'
 </code></pre></div>
-<p>Return <code>list[ComputeResource]</code>. <code>active_only</code> requires a Boolean. A supplied <code>method</code> is split into uppercase alphanumeric tokens and matched as a prefix of the resource's <code>type</code>, or its <code>backend_name</code> when type is absent. A method with no alphanumeric token raises <code>ValueError</code>. <code>active_only=True</code> keeps status <code>active</code> ignoring case. Discovery does not reserve a resource.</p>
+<p>Return <code>list[ComputeResource]</code>. <code>active_only</code> requires a Boolean. <code>hardware="qpu"</code> keeps the quantum devices, which the platform lists only while they are in service; <code>"auto"</code> or <code>None</code> keeps every resource, and <code>"cpu"</code> or <code>"gpu"</code> raises <code>ValueError</code> because those are solver tiers rather than resources. A supplied <code>method</code> is split into uppercase alphanumeric tokens and matched as a prefix of the resource's <code>type</code>, or its <code>backend_name</code> when type is absent. A method with no alphanumeric token raises <code>ValueError</code>. <code>active_only=True</code> keeps status <code>active</code> ignoring case. Discovery does not reserve a resource.</p>
 <h4 id="method-get_solver">Method: <code>get_solver</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">get_solver(resource_id: 'str') -&gt; 'ComputeResource'
 </code></pre></div>
@@ -353,7 +353,7 @@
 <h4 id="method-upload_file">Method: <code>upload_file</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">upload_file(path: 'Path', *, user_id: 'Optional[str]' = None, organization_id: 'Optional[str]' = None, workspace_id: 'Optional[str]' = None, project_id: 'Optional[str]' = None, timeout: 'Optional[float]' = None) -&gt; 'Dict[str, Any]'
 </code></pre></div>
-<p>Accept a path convertible to <code>Path</code>, require an existing regular file, and upload its bytes under the basename. A missing file raises <code>FileNotFoundError</code>. Optional ownership IDs are validated; omitted user or organization IDs are resolved through <code>me()</code>, with <code>APIError</code> if unavailable. <code>timeout</code> applies independently to lookup and upload. The file handle is closed after the request.</p>
+<p>Accept a path convertible to <code>Path</code>, require an existing regular file, and upload its bytes under the basename. A missing file raises <code>FileNotFoundError</code>; a file larger than <code>MAX_UPLOAD_BYTES</code> raises <code>ValueError</code> before any request, and a file whose size changes during the upload raises <code>OSError</code>. Optional ownership IDs are validated; omitted user or organization IDs are resolved through <code>me()</code>, with <code>APIError</code> if unavailable. <code>timeout</code> applies independently to lookup and upload. The file handle is closed after the request.</p>
 <p>Return the raw nested <code>storage</code> dictionary. Missing/non-dictionary storage raises <code>APIError</code>; individual fields, including the conventional <code>ID</code>, are not validated here. Validate the storage identifier before using it in another operation.</p>
 <h4 id="method-download_result">Method: <code>download_result</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">download_result(s3_path: 'str', *, timeout: 'Optional[float]' = None) -&gt; 'Any'
@@ -375,11 +375,11 @@
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">wait_for_job(job_id: 'str', *, timeout: 'float' = 5400.0, poll_interval: 'float' = 5.0, use_sse: 'bool' = True) -&gt; 'Job'
 </code></pre></div>
 <p>Monitor the existing job and return its completed <code>Job</code>. <code>timeout</code> and <code>poll_interval</code> require positive finite non-Boolean real values; <code>use_sse</code> requires Boolean. Read current state first, optionally make up to three SSE connection attempts, then poll. Transient HTTP statuses and transport exceptions can trigger monitoring retries; no job is resubmitted.</p>
-<p>Failed/cancelled states raise <code>JobFailedError</code>/<code>JobCancelledError</code>; unknown states raise <code>APIError</code>; exhausted monitoring budget raises <code>TimeoutError</code>. The budget does not cancel the server job or guarantee that in-flight requests finish within that wall time. See <a href="platform-client.html#server-sent-events-and-waiting">waiting</a> and <a href="platform-client.html#timeouts">timeouts</a>.</p>
+<p>Failed and cancelled states raise <code>JobFailedError</code> and <code>JobCancelledError</code>, respectively. Unknown states raise <code>APIError</code>. The caller receives <code>TimeoutError</code> when the deadline expires, even if an in-flight HTTP read is still finishing. The platform job continues independently. See <a href="platform-client.html#server-sent-events-and-waiting">waiting</a> and <a href="platform-client.html#timeouts">timeouts</a>.</p>
 <h4 id="method-extract_result">Method: <code>extract_result</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">extract_result(job: 'Job', *, timeout: 'Optional[float]' = None) -&gt; 'Any'
 </code></pre></div>
-<p>Require <code>Job</code>, otherwise raise <code>TypeError</code>. Read inline <code>server_response</code>, or fetch <code>server_response_id</code> when inline data is <code>None</code>; an inline <code>s3://</code> string is downloaded, while other strings are parsed as JSON when possible. Unparseable non-S3 text remains text. Unwrap a dictionary/list under <code>result</code> or <code>results</code> and return it; otherwise return the decoded value unchanged, including <code>None</code> when no payload exists.</p>
+<p>Require <code>Job</code>, otherwise raise <code>TypeError</code>. Read inline <code>server_response</code> first. An <code>s3://</code> value in either response field resolves directly to a download when it is the only available payload. For a job from a listing, which omits the stored response, fetch the job record first. Storage IDs resolve through the platform's storage endpoint. Parse other inline strings as JSON when possible and preserve unparseable text. Unwrap a dictionary or list under <code>result</code> or <code>results</code>. If there is no payload or reference, return <code>None</code>.</p>
 <p>This low-level method does not itself check the job's lifecycle state or validate a class-specific result. High-level solver retrieval performs those checks. <code>timeout</code> applies separately to any required download requests.</p>
 <h4 id="method-health">Method: <code>health</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">health() -&gt; 'bool'
@@ -435,10 +435,10 @@
 <p>Platform problem record.</p>
 <p>Fields: <code>id</code>, <code>name</code>, <code>method</code>, <code>created_at</code>, <code>updated_at</code>.</p>
 <h2 id="class-job">Class: <code>Job</code></h2>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Job(*, id: str, status: str, method: Optional[str] = None, problem_id: Optional[str] = None, experiment_id: Optional[str] = None, server_response: Any = None, server_response_id: Optional[str] = None, error: Optional[str] = None, compute_time_s: Optional[float] = None, solver_time_s: Optional[float] = None, created_at: Optional[datetime.datetime] = None, updated_at: Optional[datetime.datetime] = None, cancelled_at: Optional[datetime.datetime] = None, cancellation_reason: Optional[str] = None, credits_used: Optional[int] = None, credits_reserved: Optional[int] = None, **extra_data: Any) -&gt; None
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">Job(*, id: str, status: str, method: Optional[str] = None, problem_id: Optional[str] = None, experiment_id: Optional[str] = None, server_response: Any = None, server_response_id: Optional[str] = None, error: Optional[str] = None, compute_time_s: Optional[float] = None, solver_time_s: Optional[float] = None, created_at: Optional[datetime.datetime] = None, updated_at: Optional[datetime.datetime] = None, cancelled_at: Optional[datetime.datetime] = None, cancellation_reason: Optional[str] = None, credits_used: Optional[int] = None, credits_reserved: Optional[int] = None, compute_resource_id: Optional[str] = None, hardware: Optional[str] = None, solver_tier: Optional[str] = None, hardware_label: Optional[str] = None, execution_mode: Optional[str] = None, qos_job_ids: List[str] = &lt;factory&gt;, **extra_data: Any) -&gt; None
 </code></pre></div>
 <p>Platform job record and lifecycle metadata.</p>
-<p>Fields: <code>id</code>, <code>status</code>, <code>method</code>, <code>problem_id</code>, <code>experiment_id</code>, <code>server_response</code>, <code>server_response_id</code>, <code>error</code>, <code>compute_time_s</code>, <code>solver_time_s</code>, <code>created_at</code>, <code>updated_at</code>, <code>cancelled_at</code>, <code>cancellation_reason</code>, <code>credits_used</code>, <code>credits_reserved</code>.</p>
+<p>Fields: <code>id</code>, <code>status</code>, <code>method</code>, <code>problem_id</code>, <code>experiment_id</code>, <code>server_response</code>, <code>server_response_id</code>, <code>error</code>, <code>compute_time_s</code>, <code>solver_time_s</code>, <code>created_at</code>, <code>updated_at</code>, <code>cancelled_at</code>, <code>cancellation_reason</code>, <code>credits_used</code>, <code>credits_reserved</code>, <code>compute_resource_id</code>, <code>hardware</code>, <code>solver_tier</code>, <code>hardware_label</code>, <code>execution_mode</code>, and <code>qos_job_ids</code>, the IDs of the device jobs that a QPU job started (an empty list for classical jobs).</p>
 <h3 id="methods-and-properties_1">Methods and properties</h3>
 <h4 id="property-normalized_status">Property: <code>normalized_status</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="n">normalized_status</span>
@@ -498,7 +498,7 @@
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ComputeResource(*, ID: str, backend_name: Optional[str] = None, type: Optional[str] = None, device_name: Optional[str] = None, status: Optional[str] = None, usage_rate: Optional[float] = None, **extra_data: Any) -&gt; None
 </code></pre></div>
 <p>Discoverable solver deployment for advanced resource pinning.</p>
-<p>The generated constructor signature uses the platform validation alias <code>ID</code>; <code>id</code> is also accepted. Both forms populate the public <code>id</code> field. Remaining fields: <code>backend_name</code>, <code>type</code>, <code>device_name</code>, <code>status</code>, and non-negative finite <code>usage_rate</code>.</p>
+<p>The generated constructor signature uses the platform validation alias <code>ID</code>; <code>id</code> is also accepted. Both forms populate the public <code>id</code> field. Remaining fields: <code>backend_name</code>, <code>type</code>, <code>device_name</code>, <code>status</code>, and non-negative finite <code>usage_rate</code>. Property <code>credits_per_second</code> returns <code>usage_rate</code> read as credits per billed second of job execution time.</p>
 <h2 id="class-creditquota">Class: <code>CreditQuota</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">CreditQuota(*, id: str, compute_resource_id: str, allocated_credits: int, used_credits: int = 0, reserved_credits: int = 0, total_credits: Optional[int] = None, top_up_credits: int = 0, top_up_expiry_date: Optional[datetime.datetime] = None, from_date: Optional[datetime.datetime] = None, to_date: Optional[datetime.datetime] = None, user_id: Optional[str] = None, workspace_id: Optional[str] = None, organization_id: Optional[str] = None, compute_resource: Optional[dict[str, Any]] = None, **extra_data: Any) -&gt; None
 </code></pre></div>
@@ -589,7 +589,7 @@
 <h2 id="exception-authenticationerror">Exception: <code>AuthenticationError</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">AuthenticationError(message: 'str', *, status_code: 'Optional[int]' = None, code: 'Optional[str]' = None, details: 'Any' = None) -&gt; 'None'
 </code></pre></div>
-<p>Subclass of <code>APIError</code> with the same constructor and attributes. Used for unverifiable local credentials and the platform client's HTTP <code>401</code> responses; other HTTP errors from <code>Client</code> remain <code>APIError</code>. A <code>401</code> with code <code>ACCOUNT_REVOKED</code> preserves the service message; other <code>401</code> responses use the SDK's API-key guidance. Obtain a free Opt API key at <a href="https://opt.qpiai.tech/">QpiAI Opt</a> or a free QCloud API key at <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a>, according to the execution route.</p>
+<p>Subclass of <code>APIError</code> with the same constructor and attributes. Raised when a credential for local solving cannot be verified and when the platform answers HTTP <code>401</code> because it rejects the key. A <code>401</code> with code <code>ACCOUNT_REVOKED</code> keeps the service message; the others carry the SDK's API-key guidance. A valid key without access to the requested record raises <code>APIError</code> with <code>status_code=401</code>. Obtain a free Opt API key at <a href="https://opt.qpiai.tech/">QpiAI Opt</a> or a free QCloud API key at <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a>, according to the execution route.</p>
 <h2 id="exception-capabilityerror">Exception: <code>CapabilityError</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">CapabilityError(problem_class: 'str', *, requested_mode: 'str', available_providers: 'Mapping[str, tuple[str, ...]]', reason: 'str | None' = None, compatible_alternatives: 'tuple[str, ...]' = ()) -&gt; 'None'
 </code></pre></div>
@@ -602,11 +602,11 @@
 <h2 id="exception-jobfailederror">Exception: <code>JobFailedError</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">JobFailedError(job_id: 'str', message: 'str') -&gt; 'None'
 </code></pre></div>
-<p>Subclass of <code>PlatformError</code>; stores <code>job_id</code> and formats the message as <code>Job {job_id} failed: {message}</code>.</p>
+<p>Subclass of <code>PlatformError</code>. Stores the Opt <code>job_id</code> and formats the message as <code>Job {job_id} failed: {message}</code>. For failures raised from job records, <code>problem_id: str | None</code> is the reported problem ID and <code>qos_job_ids: tuple[str, ...]</code> the IDs of the device jobs that a QPU job started. They default to <code>None</code> and an empty tuple.</p>
 <h2 id="exception-jobcancellederror">Exception: <code>JobCancelledError</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">JobCancelledError(job_id: 'str', message: 'str' = 'cancelled') -&gt; 'None'
 </code></pre></div>
-<p>Subclass of <code>PlatformError</code>; stores <code>job_id</code> and formats the message as <code>Job {job_id} was cancelled: {message}</code>.</p>
+<p>Subclass of <code>PlatformError</code>. Stores the Opt <code>job_id</code> and formats the message as <code>Job {job_id} was cancelled: {message}</code>. The <code>problem_id</code> and <code>qos_job_ids</code> fields follow the same contract as <code>JobFailedError</code>.</p>
 <h2 id="exception-locallimitexceeded">Exception: <code>LocalLimitExceeded</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">LocalLimitExceeded(problem_class: 'str', *, observed: 'Mapping[str, int | float | str]', limits: 'Mapping[str, int | float]', explanation: 'str', next_action: 'str') -&gt; 'None'
 </code></pre></div>
@@ -621,7 +621,7 @@
 </code></pre></div>
 <p>Union of completed LP, MILP, QP, QUBO, HUBO, and Ising result types. Gate-based optimization algorithms return <code>QuantumResult</code> from <code>qpiai_opt.quantum</code>; that type is not part of this Python alias. The machine-readable <code>schemas()["solve_result"]</code> union also includes <code>QuantumResult</code>.</p>
 <h2 id="class-solveinfo">Class: <code>SolveInfo</code></h2>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SolveInfo(*, problem_class: Literal['LP', 'MILP', 'QP', 'QUBO', 'HUBO', 'ISING'], execution_mode: Literal['local', 'platform'], provider: str, solver: str | None = None, method: str | None = None, termination: Literal['optimal', 'completed', 'limit_reached', 'infeasible', 'unbounded', 'failed', 'unknown'], has_usable_solution: bool, solution_feasible: bool | None, optimality_proven: bool | None, guarantee: Literal['global_optimum', 'best_found', 'best_bound', 'feasible_only', 'infeasibility_proven', 'unboundedness_proven', 'none', 'unknown'], source_objective: float | None = None, transformed: bool | None = None, settings: dict[str, int | float | str | bool] = &lt;factory&gt;) -&gt; None
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SolveInfo(*, problem_class: Literal['LP', 'MILP', 'QP', 'QUBO', 'HUBO', 'ISING'], execution_mode: Literal['local', 'platform'], provider: str, solver: str | None = None, method: str | None = None, termination: Literal['optimal', 'completed', 'limit_reached', 'infeasible', 'unbounded', 'failed', 'unknown'], has_usable_solution: bool, solution_feasible: bool | None, optimality_proven: bool | None, guarantee: Literal['global_optimum', 'best_found', 'best_bound', 'feasible_only', 'infeasibility_proven', 'unboundedness_proven', 'none', 'unknown'], source_objective: float | None = None, transformed: bool | None = None, settings: dict[str, int | float | str | bool] = &lt;factory&gt;, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: Annotated[int | None, Ge(ge=0)] = None) -&gt; None
 </code></pre></div>
 <p>Common validated interpretation returned by <code>result.info()</code> and carried in ordinary result dumps as <code>solve_info</code>. Field meanings are defined in <a href="local-solving.html#common-solve-information">common solve information</a>.</p>
 <p><code>provider</code> and non-null <code>solver</code>/<code>method</code> values are stripped nonempty strings. Literal fields use the exact values in the signature. <code>source_objective</code> is <code>None</code> or a finite non-Boolean real normalized to <code>float</code>. <code>settings</code> is an actual dictionary with nonempty string keys and Boolean, integer, finite floating-point, or string values; the default is a separate empty dictionary for each instance. Unknown fields and invalid values raise <code>pydantic.ValidationError</code>. Field assignment is frozen; the nested settings dictionary remains mutable.</p>
@@ -633,12 +633,12 @@
 <li><code>guarantee="best_found"</code> or <code>"feasible_only"</code> requires a usable solution.</li>
 </ul>
 <p>When attached to a result, the information must match its problem class and execution mode. A non-null <code>source_objective</code> must equal the result's objective, and a usable solution requires a non-null result solution. These checks validate the record's consistency; they do not execute a solver or independently verify its mathematical claims.</p>
-<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>provider</code>, <code>solver</code>, <code>method</code>, <code>termination</code>, <code>has_usable_solution</code>, <code>solution_feasible</code>, <code>optimality_proven</code>, <code>guarantee</code>, <code>source_objective</code>, <code>transformed</code>, <code>settings</code>.</p>
+<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>provider</code>, <code>solver</code>, <code>method</code>, <code>termination</code>, <code>has_usable_solution</code>, <code>solution_feasible</code>, <code>optimality_proven</code>, <code>guarantee</code>, <code>source_objective</code>, <code>transformed</code>, <code>settings</code>, and the execution fields <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, and <code>credits_used</code>, which equal the result's own (see <a href="local-solving.html#platform-hardware-and-tier">platform hardware and tier</a>).</p>
 <h2 id="class-isingsolveresult">Class: <code>IsingSolveResult</code></h2>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">IsingSolveResult(*, problem_class: Literal['ISING'] = 'ISING', execution_mode: Literal['local', 'platform'], job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, num_variables: typing.Annotated[int, Strict(strict=True), Ge(ge=0)], objective: float, variable_assignment: Dict[str, Union[int, float]], solution: List[int]) -&gt; None
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">IsingSolveResult(*, problem_class: Literal['ISING'] = 'ISING', execution_mode: Literal['local', 'platform'], job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: typing.Annotated[int | None, Ge(ge=0)] = None, num_variables: typing.Annotated[int, Strict(strict=True), Ge(ge=0)], objective: float, variable_assignment: Dict[str, Union[int, float]], solution: List[int]) -&gt; None
 </code></pre></div>
 <p>Completed Ising result. <code>num_variables</code> is a strict nonnegative integer; <code>solution</code> is a list/tuple of exactly that many finite real -1/+1 spins, excluding Booleans, normalized to Python integers. <code>objective</code> is finite and non-Boolean. <code>variable_assignment</code> maps nonempty names to finite non-Boolean numeric values and may contain decoded binary or numeric source variables. These shape checks do not independently verify the objective or source feasibility. Unknown fields and invalid values raise <code>pydantic.ValidationError</code>. Identity and timing use the <a href="local-solving.html#completed-result-contract">common result contract</a>.</p>
-<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>job_id</code>, <code>problem_id</code>, <code>solver_time_s</code>, <code>compute_time_s</code>, <code>solve_info</code>, <code>num_variables</code>, <code>objective</code>, <code>variable_assignment</code>, <code>solution</code>.</p>
+<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>job_id</code>, <code>problem_id</code>, <code>solver_time_s</code>, <code>compute_time_s</code>, <code>solve_info</code>, <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, <code>credits_used</code>, <code>num_variables</code>, <code>objective</code>, <code>variable_assignment</code>, <code>solution</code>. <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, and <code>allocation</code> are the strings the platform recorded and <code>credits_used</code> a non-negative integer; each is <code>None</code> for local results and when the platform record lacks it. See <a href="local-solving.html#platform-hardware-and-tier">platform hardware and tier</a>.</p>
 <h3 id="methods-and-properties_6">Methods and properties</h3>
 <h4 id="method-runtime">Method: <code>runtime</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">runtime(unit: 'str' = 's', *, kind: 'str' = 'compute') -&gt; 'float | None'
@@ -649,10 +649,10 @@
 </code></pre></div>
 <p>Return the common provider, method, termination, feasibility, proof, guarantee, source-objective, transformation, and settings view.</p>
 <h2 id="class-qpsolveresult">Class: <code>QPSolveResult</code></h2>
-<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">QPSolveResult(*, problem_class: Literal['QP'] = 'QP', execution_mode: Literal['local'] = 'local', job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, sense: Literal['MIN', 'MAX'], status: str, model_status: str, objective: Optional[float] = None, solution: Optional[Dict[str, float]] = None, iteration_count: typing.Annotated[int, Strict(strict=True), Ge(ge=0)] = 0) -&gt; None
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">QPSolveResult(*, problem_class: Literal['QP'] = 'QP', execution_mode: Literal['local'] = 'local', job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: typing.Annotated[int | None, Ge(ge=0)] = None, sense: Literal['MIN', 'MAX'], status: str, model_status: str, objective: Optional[float] = None, solution: Optional[Dict[str, float]] = None, iteration_count: typing.Annotated[int, Strict(strict=True), Ge(ge=0)] = 0) -&gt; None
 </code></pre></div>
 <p>Continuous quadratic-program result, with <code>execution_mode="local"</code>. <code>sense</code> is the exact <code>MIN</code>/<code>MAX</code> literal; <code>status</code> is stripped/lowercased, while <code>model_status</code> is stripped without changing case. Both status fields must be nonempty. Optional objective and solution values are finite non-Boolean reals; solution keys are nonempty strings. <code>iteration_count</code> is a strict nonnegative integer. No incumbent is represented by <code>objective=None</code> and/or <code>solution=None</code>; inspect <code>info()</code> before using values. Unknown fields and invalid values raise <code>pydantic.ValidationError</code>. Identity and timing use the <a href="local-solving.html#completed-result-contract">common result contract</a>.</p>
-<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>job_id</code>, <code>problem_id</code>, <code>solver_time_s</code>, <code>compute_time_s</code>, <code>solve_info</code>, <code>sense</code>, <code>status</code>, <code>model_status</code>, <code>objective</code>, <code>solution</code>, <code>iteration_count</code>.</p>
+<p>Fields: <code>problem_class</code>, <code>execution_mode</code>, <code>job_id</code>, <code>problem_id</code>, <code>solver_time_s</code>, <code>compute_time_s</code>, <code>solve_info</code>, <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, <code>credits_used</code>, <code>sense</code>, <code>status</code>, <code>model_status</code>, <code>objective</code>, <code>solution</code>, <code>iteration_count</code>. QP solving is local only, so <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, and <code>credits_used</code> are always <code>None</code>.</p>
 <h3 id="methods-and-properties_7">Methods and properties</h3>
 <h4 id="method-runtime_1">Method: <code>runtime</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">runtime(unit: 'str' = 's', *, kind: 'str' = 'compute') -&gt; 'float | None'
@@ -679,13 +679,194 @@
 <h2 id="function-classify">Function: <code>classify</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">classify(problem: 'Any') -&gt; 'str'
 </code></pre></div>
-<p>Return <code>LP</code>, <code>MILP</code>, <code>QP</code>, <code>QUBO</code>, <code>HUBO</code>, <code>ISING</code>, or <code>QUBIT_HAMILTONIAN</code> without solving or authenticating. Accept the documented <code>Model</code>, native problem, LP/MPS path, and dictionary inputs; native <code>MILPProblem</code> returns its declared class. Hamiltonian classification requires the optional QpiAI Quantum SDK and its <code>QubitHamiltonian</code> type. A file is read to determine integrality; missing files or unsupported suffixes raise.</p>
+<p>Return <code>LP</code>, <code>MILP</code>, <code>QP</code>, <code>QUBO</code>, <code>HUBO</code>, <code>ISING</code>, or <code>QUBIT_HAMILTONIAN</code> without solving or authenticating. Accept the documented <code>Model</code>, native problem, LP/MPS path, and dictionary inputs; native <code>MILPProblem</code> returns its declared class. Hamiltonian classification requires the optional QpiAI Quantum SDK and its <code>QubitHamiltonian</code> type. A file is read to determine integrality; missing files, unsupported suffixes, and files with a quadratic objective raise.</p>
 <p>Classification identifies a representation; it does not fully revalidate already constructed native problems or every coefficient in a raw dictionary. Use <code>inspect()</code> for normalization and structural validation. Models use <code>Model.validate()</code> and normalize its <code>MIP</code> label to <code>MILP</code>. Conflicting or unsupported dictionary markers and ambiguous low-degree tuple-key polynomials raise <code>ValueError</code>; unsupported objects raise <code>TypeError</code>.</p>
 <h2 id="function-inspect">Function: <code>inspect</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">inspect(problem: 'Any', *, algorithm: 'Any' = None) -&gt; 'dict[str, Any]'
 </code></pre></div>
-<p>Normalize and validate the representation, then return <code>dict</code> with <code>problem_class: str</code>, <code>representation: str</code>, <code>metrics: dict[str,int]</code>, and <code>valid=True</code>. Invalid inputs raise their validation errors rather than returning <code>valid=False</code>. <code>representation</code> names the normalized input type; the metric inventory and <a href="automation.html#inspection-operations">inspection procedure</a> vary by class. Native problem inputs are revalidated; in-memory linear matrices and QP curvature are checked. Inspection does not require authentication or enforce all local size limits, and <code>valid=True</code> is not proof of feasibility or local eligibility.</p>
-<p><code>algorithm=None</code> selects structural inspection. An explicit gate-based optimization algorithm configuration adds the validated <code>quantum</code> report, including compatibility and statically available circuit metrics. Unsupported algorithm/problem combinations raise before execution. Inspection can compile a <code>Model</code> and update its encoding/transformation state, but performs no solve or platform submission.</p>
+<p>Normalize and validate the representation, then return <code>dict</code> with <code>problem_class: str</code>, <code>representation: str</code>, <code>metrics: dict[str,int]</code>, and <code>valid=True</code>. Invalid inputs raise their validation errors rather than returning <code>valid=False</code>. <code>representation</code> is the type name of the normalized input, such as <code>"Model"</code> or <code>"QUBOProblem"</code>; a file path reports its path type. The <a href="#inspection-metrics">inspection metrics</a> depend on the class. Native problem inputs are revalidated; in-memory linear matrices and QP curvature are checked. Inspection does not require authentication or enforce all local size limits, and <code>valid=True</code> is not proof of feasibility or local eligibility.</p>
+<p><code>algorithm=None</code> selects structural inspection. An explicit gate-based optimization algorithm configuration adds the <code>quantum</code> <a href="#algorithm-report">algorithm report</a>. Unsupported algorithm/problem combinations raise before execution. Inspection can compile a <code>Model</code> and update its encoding/transformation state, but performs no solve or platform submission.</p>
+<h3 id="inspection-metrics">Inspection metrics</h3>
+<p>Every metric is an <code>int</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Class</th>
+<th>Key</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>All</td>
+<td><code>variables</code></td>
+<td>Number of variables, or of qubits for a <code>QubitHamiltonian</code>. LP, MILP, and QP count the columns of the exported matrix, including the auxiliary columns that reformulate SOS constraints and <code>Mixed</code> and <code>Fraction</code> variables.</td>
+</tr>
+<tr>
+<td>LP, MILP</td>
+<td><code>integer_variables</code></td>
+<td>Integer and semi-integer columns, including binary ones.</td>
+</tr>
+<tr>
+<td>LP, MILP</td>
+<td><code>binary_variables</code></td>
+<td>Integer columns with bounds 0 and 1.</td>
+</tr>
+<tr>
+<td>LP, MILP, QP</td>
+<td><code>constraints</code>, <code>nonzeros</code></td>
+<td>Rows and nonzero coefficients of the constraint matrix.</td>
+</tr>
+<tr>
+<td>LP, MILP files</td>
+<td><code>file_bytes</code>, <code>uncompressed_bytes</code></td>
+<td>Size of the file as stored and after gzip decompression. The two are equal for a plain file.</td>
+</tr>
+<tr>
+<td>QP</td>
+<td><code>hessian_nonzeros</code></td>
+<td>Nonzero entries of the Hessian, with both symmetric entries counted.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO, Ising</td>
+<td><code>active_variables</code></td>
+<td>Variables that occur in at least one nonzero term.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO, Ising, Hamiltonian</td>
+<td><code>terms</code></td>
+<td>Nonzero terms. QUBO, HUBO, and Ising omit the constant and count each interaction once; a Hamiltonian counts its identity term.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO, Ising</td>
+<td><code>degree</code></td>
+<td>Largest number of variables in one term.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO, Ising</td>
+<td><code>exact_enumeration_work</code></td>
+<td>Estimated work of exhaustive enumeration; see <a href="local-solving.html#structural-limits">structural limits</a>.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO, Ising</td>
+<td><code>annealing_work</code></td>
+<td>Estimated annealing work with the default or stored <code>num_reads</code> and <code>num_sweeps</code>. Present only when the problem is too large for local exhaustive enumeration.</td>
+</tr>
+<tr>
+<td>QUBO, HUBO</td>
+<td><code>serialized_entries</code></td>
+<td>Coefficient entries in a platform submission. A symmetric QUBO has two per interaction, and a HUBO constant counts as one.</td>
+</tr>
+<tr>
+<td>Hamiltonian</td>
+<td><code>max_locality</code></td>
+<td>Largest number of Pauli factors in one term.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="algorithm-report">Algorithm report</h3>
+<p>The <code>quantum</code> dictionary describes the algorithm on this problem before execution.</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Algorithms</th>
+<th>Type and meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>algorithm</code></td>
+<td>All</td>
+<td><code>str</code>; algorithm class name.</td>
+</tr>
+<tr>
+<td><code>compatible</code></td>
+<td>All</td>
+<td><code>True</code>; an incompatible combination raises instead.</td>
+</tr>
+<tr>
+<td><code>qubits</code></td>
+<td>All</td>
+<td><code>int</code>; register size.</td>
+</tr>
+<tr>
+<td><code>hamiltonian_terms</code>, <code>linear_terms</code>, <code>quadratic_terms</code></td>
+<td>All</td>
+<td><code>int</code>; all Hamiltonian terms including the identity, one-qubit terms, and two-qubit terms.</td>
+</tr>
+<tr>
+<td><code>max_locality</code></td>
+<td>All</td>
+<td><code>int</code>; largest number of Pauli factors in one term.</td>
+</tr>
+<tr>
+<td><code>diagonal</code></td>
+<td>All</td>
+<td><code>bool</code>; whether the Hamiltonian contains only I and Z factors.</td>
+</tr>
+<tr>
+<td><code>parameter_count</code></td>
+<td>QAOA, VQE, SamplingVQE</td>
+<td><code>int</code>; length of the parameter vector.</td>
+</tr>
+<tr>
+<td><code>reps</code>, <code>parameterization</code></td>
+<td>QAOA</td>
+<td><code>int</code> and <code>str</code>; configured values.</td>
+</tr>
+<tr>
+<td><code>mixer</code></td>
+<td>QAOA</td>
+<td><code>str</code>; <code>"x"</code>, <code>"xy"</code>, <code>"warm_start"</code>, or <code>"custom"</code>.</td>
+</tr>
+<tr>
+<td><code>aggregation</code></td>
+<td>QAOA, SamplingVQE</td>
+<td><code>"expectation"</code>, or the CVaR <code>alpha</code> as a <code>float</code>.</td>
+</tr>
+<tr>
+<td><code>warm_start</code></td>
+<td>QAOA</td>
+<td><code>float</code> or <code>None</code>; <code>epsilon</code> of the warm start.</td>
+</tr>
+<tr>
+<td><code>initial_state</code></td>
+<td>QAOA</td>
+<td><code>bool</code>; whether an initial state or a warm start is configured.</td>
+</tr>
+<tr>
+<td><code>ansatz</code>, <code>optimizer</code></td>
+<td>VQE, SamplingVQE</td>
+<td><code>str</code>; built-in ansatz name or <code>"custom"</code>, and optimizer name.</td>
+</tr>
+<tr>
+<td><code>operator_pool</code>, <code>operator_pool_size</code></td>
+<td>ADAPTQAOA</td>
+<td><code>str</code> and <code>int</code>; <code>"single"</code>, <code>"multi"</code>, or <code>"custom"</code>, and the number of operators.</td>
+</tr>
+<tr>
+<td><code>max_layers</code>, <code>gradient_tolerance</code>, <code>selection_gamma</code></td>
+<td>ADAPTQAOA</td>
+<td><code>int</code>, <code>float</code>, and <code>float</code>; configured values.</td>
+</tr>
+<tr>
+<td><code>min_variables</code>, <code>eliminations_per_step</code></td>
+<td>RecursiveQAOA</td>
+<td><code>int</code>; configured values.</td>
+</tr>
+<tr>
+<td><code>inner_qaoa</code></td>
+<td>RecursiveQAOA</td>
+<td><code>dict</code>; the QAOA report for the first stage.</td>
+</tr>
+<tr>
+<td><code>logical_circuit</code></td>
+<td>All</td>
+<td><code>dict</code> with the fields of <a href="api-quantum.html#class-logicalcircuitinfo"><code>LogicalCircuitInfo</code></a>, measured with every parameter set to zero. <code>None</code> for ADAPTQAOA, RecursiveQAOA, and QAOA with a custom mixer.</td>
+</tr>
+</tbody>
+</table>
 <h2 id="function-provider_capabilities">Function: <code>provider_capabilities</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">provider_capabilities(*, include_platform: 'bool' = True) -&gt; 'list[dict[str, Any]]'
 </code></pre></div>
@@ -694,7 +875,7 @@
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">solve(problem: 'Any', *, mode: 'str' = 'local', client: 'Client | None' = None, allow_platform: 'bool' = False, **options: 'Any') -&gt; 'SolveResult | QuantumResult'
 </code></pre></div>
 <p>Classify, normalize, and execute a supported problem, returning its class-specific completed result. <code>mode</code> is case-insensitive <code>local</code>, <code>platform</code>, or <code>auto</code>, without whitespace stripping; invalid values raise <code>ValueError</code>. <code>allow_platform</code> must be Boolean or raises <code>TypeError</code>. Without <code>algorithm</code>, local/auto execution requires an Opt <code>Client</code> and fresh online Opt verification; platform execution also requires an Opt <code>Client</code> and can consume credits. Auto fallback occurs only after <code>LocalLimitExceeded</code> and only with <code>allow_platform=True</code>; authentication, validation, infeasibility, and transport failures do not trigger it.</p>
-<p>Accepted representations, class-specific options, limits, result semantics, and failure handling are defined in <a href="local-solving.html">local solving and routing</a>. Local <code>compute_time_s</code> includes this entry point's normalization and result processing; platform durations remain service-reported. An explicit <code>algorithm</code> selects the gate-based optimization route with <code>execution</code> configuration and independent QCloud authentication; it rejects <code>algorithm=None</code>, Opt <code>Client</code>, auto mode, paid fallback, and solver-call options such as <code>time_limit</code> or <code>num_reads</code>. Obtain a free QCloud API key at <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a>. <code>execution</code> without <code>algorithm</code> raises <code>ValueError</code>. See the <a href="quantum-optimization.html">gate-based optimization workflow</a>.</p>
+<p>Accepted representations, class-specific options, limits, result semantics, and failure handling are defined in <a href="local-solving.html">local solving and routing</a>. Local <code>compute_time_s</code> includes this entry point's normalization and result processing; platform durations remain service-reported. With <code>mode="platform"</code>, <code>hardware</code> (<code>"auto"</code>, <code>"cpu"</code>, <code>"gpu"</code>) and <code>tier</code> restrict where a classical job runs; other modes reject them. An explicit <code>algorithm</code> selects the gate-based optimization route with <code>execution</code> configuration; it rejects <code>algorithm=None</code>, auto mode, paid fallback, <code>tier</code>, and solver-call options such as <code>time_limit</code> or <code>num_reads</code>. <code>hardware="qpu"</code> with <code>client=</code> runs the circuits on a QpiAI Opt QPU under the Opt key, with no QCloud login. Local and QCloud-simulator execution reject an Opt <code>Client</code> and require a login with a free QCloud API key from <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a>. <code>execution</code> without <code>algorithm</code> raises <code>ValueError</code>. See the <a href="quantum-optimization.html">gate-based optimization workflow</a>.</p>
 <h2 id="function-convert">Function: <code>convert</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">convert(problem: 'Any', target: 'str', **options: 'Any') -&gt; 'Any'
 </code></pre></div>
@@ -842,17 +1023,17 @@ ValueError: values contain unknown source variables: 'unknown_name'
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">submit(problem: 'Any', *, client: 'Client', **options: 'Any') -&gt; 'dict[str, Any]'
 </code></pre></div>
 <p>Require <code>client=Client(...)</code>, normalize a supported problem, and create platform work in one submission attempt. A missing/wrong client raises <code>TypeError</code>. LP/MILP accepts a <code>Model</code>, supported LP/MPS file path, or <code>MILPProblem</code>; local matrix dictionaries are not accepted by the platform. QUBO, HUBO, and Ising use their normalized native representations. QP and generic Hamiltonian submission raise <code>CapabilityError</code>; gate-based optimization uses the blocking algorithm route.</p>
-<p>Options follow the <a href="local-solving.html#local-options">platform option mapping</a> and the corresponding <a href="qubo-solver.html">QUBO</a>, <a href="hubo-solver.html">HUBO</a>, or <a href="milp-solver.html">MILP</a> submission contract. Return a JSON-safe <code>dict</code> containing <code>job_id: str</code>, normalized <code>status: str</code>, <code>message: str</code>, <code>problem_id: str | None</code>, <code>detected_class: str</code>, and <code>mode="platform"</code>. Linear submissions also contain <code>storage_id: str</code>. Ising is explicitly converted to QUBO for submission; retain the original problem for result decoding.</p>
-<p>This call can consume credits. It does not automatically retry an ambiguous failure; preserve identifiers and reconcile existing jobs before a manual retry. Validation, transport, and platform errors propagate. See the <a href="automation.html#nonblocking-platform-lifecycle">nonblocking procedure</a>.</p>
+<p>Options follow the <a href="local-solving.html#local-options">platform option mapping</a> and the corresponding <a href="qubo-solver.html">QUBO</a>, <a href="hubo-solver.html">HUBO</a>, or <a href="milp-solver.html">MILP</a> submission contract. <code>hardware</code> and <code>tier</code> are accepted as for <code>solve(..., mode="platform")</code>. Return a JSON-safe <code>dict</code> containing <code>job_id: str</code>, normalized <code>status: str</code>, <code>message: str</code>, <code>problem_id: str | None</code>, the routing the platform reported at submission (<code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, each <code>str | None</code>), <code>detected_class: str</code>, and <code>mode="platform"</code>. Linear submissions also contain <code>storage_id: str</code>. Ising is explicitly converted to QUBO for submission; retain the original problem for result decoding.</p>
+<p>This call can consume credits. It does not automatically retry an ambiguous failure; preserve identifiers and reconcile existing jobs before a manual retry. Validation, transport, and platform errors propagate. See the <a href="automation.html#run-a-platform-job-without-waiting">nonblocking procedure</a>.</p>
 <h2 id="function-status">Function: <code>status</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">status(client: 'Client', job_id: 'str') -&gt; 'dict[str, Any]'
 </code></pre></div>
-<p>Require a <code>Client</code> and nonempty <code>job_id: str</code> accepted by <code>Client.get_job()</code>. Return <code>dict</code> with <code>job_id: str</code>, <code>status</code> as one of <code>pending</code>, <code>running</code>, <code>completed</code>, <code>failed</code>, <code>cancelled</code>, or <code>unknown</code>, <code>raw_status: str</code>, and <code>error: str | None</code>. This is a single read; it neither waits for completion nor resubmits. Transport/API errors propagate; a wrong client type raises <code>TypeError</code>.</p>
+<p>Require a <code>Client</code> and nonempty <code>job_id: str</code> accepted by <code>Client.get_job()</code>. Return <code>dict</code> with <code>job_id: str</code>, <code>status</code> as one of <code>pending</code>, <code>running</code>, <code>completed</code>, <code>failed</code>, <code>cancelled</code>, or <code>unknown</code>, <code>raw_status: str</code>, <code>error: str | None</code>, and the job's <code>hardware</code>, <code>tier</code>, <code>hardware_label</code>, <code>allocation</code>, and <code>credits_used</code>, each <code>None</code> when the platform has not reported it; <code>credits_used</code> stays <code>None</code> until the job completes. This is a single read; it neither waits for completion nor resubmits. Transport/API errors propagate; a wrong client type raises <code>TypeError</code>.</p>
 <h2 id="function-result">Function: <code>result</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">result(client: 'Client', job_id: 'str', *, problem: 'Any' = None) -&gt; 'Any'
 </code></pre></div>
-<p>Fetch one job using <code>Client</code>. Any normalized lifecycle state other than <code>completed</code> raises <code>RuntimeError</code>, including pending, failed, and cancelled jobs. Without <code>problem</code>, return the extracted platform payload (<code>Any</code>): inline or storage-backed data, with supported result wrappers removed. That raw value is not guaranteed to be an SDK <code>SolveResult</code>.</p>
-<p>With <code>problem</code>, normalize the same source representation used for submission and return its typed QUBO, HUBO, Ising, or linear result, restoring source coordinates and feasibility where the supplied representation retains them. Preserve the submitted model or compiled snapshot and its decoding information; passing an edited model can change result interpretation. Unsupported QP restoration raises <code>CapabilityError</code>. Wrong client types raise <code>TypeError</code>; parsing, transport, and platform errors propagate. This call retrieves existing work and does not submit a job.</p>
+<p>Fetch one job using <code>Client</code>. A pending or running job raises <code>RuntimeError</code>. A failed or cancelled one raises <code>JobFailedError</code> or <code>JobCancelledError</code> with its <code>job_id</code>, as <code>wait_for_job()</code> does. An unrecognized state raises <code>APIError</code>. Without <code>problem</code>, return the extracted platform payload (<code>Any</code>) with supported result wrappers removed, or raise <code>APIError</code> if the completed job has no payload.</p>
+<p>With <code>problem</code>, normalize the source representation used for submission and return a typed QUBO, HUBO, Ising, or linear result. A job of another method than that representation's raises <code>ValueError</code>. Ising runs as QUBO. The typed result carries the job's execution fields and restores source coordinates and feasibility where the supplied representation retains them. Keep the submitted model or compiled snapshot and its decoding information to preserve that interpretation. The SDK compares <code>problem</code> with the problem registered for the job: a difference raises <code>ValueError</code>, and a registered problem that is unavailable or was updated after submission raises <code>APIError</code>. QP and <code>QubitHamiltonian</code> restoration raise <code>CapabilityError</code>. For one QPU circuit job, omit <code>problem</code> to retrieve its recorded circuit data. A wrong client type raises <code>TypeError</code>. Parsing, transport, and platform errors propagate.</p>
 <h2 id="function-cancel">Function: <code>cancel</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">cancel(client: 'Client', job_id: 'str') -&gt; 'dict[str, Any]'
 </code></pre></div>
@@ -860,14 +1041,76 @@ ValueError: values contain unknown source variables: 'unknown_name'
 <h2 id="function-schemas">Function: <code>schemas</code></h2>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">schemas() -&gt; 'dict[str, Any]'
 </code></pre></div>
-<p>Return a fresh <code>dict[str, dict]</code> of JSON schemas for request envelopes, problem/configuration models, results, and platform records. Result schemas use <code>anyOf</code> and <code>$defs</code> where needed; request envelopes reject unknown outer fields. Callbacks and circuits are constructed through the Python API. Schema generation requires no credentials. See <a href="automation.html#schemas-and-cross-process-requests">cross-process request handling</a> for validation and execution.</p>
+<p>Return a fresh <code>dict[str, dict]</code> of JSON schemas for request envelopes, problem/configuration models, results, and platform records. Result schemas use <code>anyOf</code> and <code>$defs</code> where needed; request envelopes reject unknown outer fields. Callbacks and circuits are constructed through the Python API. Schema generation requires no credentials. See <a href="automation.html#pass-models-between-processes">cross-process request handling</a> for validation and execution.</p>
 <h3 id="schema-inventory">Schema inventory</h3>
 <ul>
 <li>requests: <code>inspect_request</code>, <code>solve_request</code>, <code>submit_request</code>, <code>job_request</code>, <code>feasibility_request</code>;</li>
 <li>outputs: <code>solve_result</code>, <code>solve_info</code>, <code>qubo_result</code>, <code>hubo_result</code>, <code>ising_result</code>, <code>qp_result</code>, <code>milp_result</code>, <code>quantum_result</code>, <code>quantum_solve_info</code>, <code>quantum_sample</code>, <code>quantum_logical_circuit</code>, <code>quantum_diagnostics</code>, <code>job</code>, <code>job_submission</code>, <code>credit_usage</code>, <code>credit_usage_by_resource</code>, <code>credit_usage_job</code>, <code>credit_resource_usage</code>, <code>credit_quota</code>;</li>
 <li>inputs/configuration: <code>qubo_problem</code>, <code>hubo_problem</code>, <code>ising_problem</code>, <code>milp_problem</code>, <code>milp_solver_config</code>, <code>milp_warm_start</code>, <code>quantum_run</code>, <code>quantum_cvar</code>, <code>quantum_warm_start</code>, <code>quantum_xy_mixer</code>.</li>
 </ul>
-<p><code>submit_request</code> contains <code>problem_ir</code>. <code>solve_request</code> does not contain <code>algorithm</code> or <code>execution</code>. Gate-based optimization configuration schemas validate <code>QuantumRun</code>, <code>CVaR</code>, <code>WarmStart</code>, and <code>XYMixer</code>; they do not serialize algorithm instances, custom callbacks, or circuits. The <code>solve_result</code> schema includes <code>QuantumResult</code> alongside the other result models; <code>solve_info</code> and <code>quantum_solve_info</code> describe their respective information models. Credentials and authenticated client/session state are excluded.</p>
+<h3 id="request-fields">Request fields</h3>
+<table>
+<thead>
+<tr>
+<th>Request</th>
+<th>Field</th>
+<th>Type and default</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inspect_request</code>, <code>solve_request</code>, <code>submit_request</code></td>
+<td><code>problem_ir</code></td>
+<td>Required <a href="model-ir.html">canonical IR</a> object.</td>
+</tr>
+<tr>
+<td><code>solve_request</code></td>
+<td><code>mode</code></td>
+<td><code>"local"</code> (default), <code>"platform"</code>, or <code>"auto"</code>, case ignored.</td>
+</tr>
+<tr>
+<td><code>solve_request</code></td>
+<td><code>allow_platform</code></td>
+<td>Boolean, default <code>false</code>.</td>
+</tr>
+<tr>
+<td><code>solve_request</code></td>
+<td><code>time_limit</code>, <code>mip_rel_gap</code>, <code>node_limit</code>, <code>num_reads</code>, <code>num_sweeps</code>, <code>seed</code></td>
+<td>Each <code>null</code> by default, with the ranges of the <a href="local-solving.html#local-options">local options</a>.</td>
+</tr>
+<tr>
+<td><code>solve_request</code>, <code>submit_request</code></td>
+<td><code>hardware</code></td>
+<td><code>"auto"</code>, <code>"cpu"</code>, <code>"gpu"</code>, or <code>null</code> (default), case ignored. <code>solve_request</code> accepts it only with <code>mode="platform"</code>.</td>
+</tr>
+<tr>
+<td><code>solve_request</code>, <code>submit_request</code></td>
+<td><code>tier</code></td>
+<td>Tier name, <code>"auto"</code>, or <code>null</code> (default). <code>solve_request</code> accepts it only with <code>mode="platform"</code>.</td>
+</tr>
+<tr>
+<td><code>job_request</code></td>
+<td><code>job_id</code></td>
+<td>Required job ID.</td>
+</tr>
+<tr>
+<td><code>feasibility_request</code></td>
+<td><code>model_ir</code></td>
+<td>Required canonical IR object of a <code>Model</code>.</td>
+</tr>
+<tr>
+<td><code>feasibility_request</code></td>
+<td><code>values</code></td>
+<td>Required object that maps variable names to numbers.</td>
+</tr>
+<tr>
+<td><code>feasibility_request</code></td>
+<td><code>tolerance</code></td>
+<td>Finite non-negative number, default <code>1e-6</code>.</td>
+</tr>
+</tbody>
+</table>
+<p><code>solve_request</code> does not contain <code>algorithm</code> or <code>execution</code>. The <code>quantum_run</code> schema includes <code>sample_selection</code>. Gate-based optimization configuration schemas validate <code>QuantumRun</code>, <code>CVaR</code>, <code>WarmStart</code>, and <code>XYMixer</code>; they do not serialize algorithm instances, custom callbacks, or circuits. The <code>solve_result</code> schema includes <code>QuantumResult</code> alongside the other result models; <code>solve_info</code> and <code>quantum_solve_info</code> describe their respective information models. Credentials and authenticated client/session state are excluded.</p>
 <h2 id="class-isingproblem">Class: <code>IsingProblem</code></h2>
 <p>Import from <code>qpiai_opt.opt_solvers.ising</code>.</p>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">IsingProblem(*, problem_type: Literal['ISING'] = 'ISING', num_variables: typing.Annotated[int, Strict(strict=True), Ge(ge=0)], sense: Literal['MIN', 'MAX'] = 'MIN', offset: float = 0.0, variable_names: tuple[str, ...] = (), linear: dict[int, float], quadratic: dict[tuple[int, int], float]) -&gt; None
@@ -881,8 +1124,8 @@ decode(sample) -&gt; dict[str, int | float]
 source_objective(sample) -&gt; float
 </code></pre></div>
 <p><code>from_model</code> requires a <code>Model</code>, compiles it to the Ising representation, and stores an independent source/decoding snapshot. Native spin models accept no encoding options; other supported source models accept the options of <code>Model.to_ising_dict</code>. A failed compilation leaves the model's previous compilation state intact.</p>
-<p>The three sample methods accept a complete spin sequence of length <code>num_variables</code>, a dictionary covering every integer index, or a dictionary covering every declared name. Mixed partial coverage is insufficient; if both complete views are present they must agree. Extra dictionary keys are ignored. Spins must be finite real -1/+1 values excluding Booleans. Invalid samples raise <code>ValueError</code>, and a noniterable sample raises <code>TypeError</code>. <code>energy</code> evaluates the stored source polynomial including its offset, without negating MAX coefficients; evaluation overflow raises <code>ValueError</code>. <code>decode</code> returns source coordinates when a model snapshot exists, otherwise declared names or generated <code>s[index]</code> names. <code>source_objective</code> evaluates the original model after decoding, or returns <code>energy(sample)</code> for direct construction. See <a href="ising-modeller.html#evaluate-and-decode">sample contracts</a>.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 0.0.9</p><div class="pager"><a class="pager-card previous" href="api-formats.html"><span>Previous</span><strong>Representation utility API</strong></a><a class="pager-card next" href="api-qubo.html"><span>Next</span><strong>QUBO solver API reference</strong></a></div></footer></main>
-<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#module-milp">Module: milp</a><a class="toc-level-2" href="#module-qubo">Module: qubo</a><a class="toc-level-2" href="#module-hubo">Module: hubo</a><a class="toc-level-2" href="#module-ising">Module: ising</a><a class="toc-level-2" href="#class-client">Class: Client</a><a class="toc-level-3" href="#shared-argument-and-failure-rules">Shared argument and failure rules</a><a class="toc-level-3" href="#methods-and-properties">Methods and properties</a><a class="toc-level-2" href="#platform-record-conventions">Platform record conventions</a><a class="toc-level-3" href="#collection-and-submission-records">Collection and submission records</a><a class="toc-level-2" href="#class-problem">Class: Problem</a><a class="toc-level-2" href="#class-job">Class: Job</a><a class="toc-level-3" href="#methods-and-properties_1">Methods and properties</a><a class="toc-level-2" href="#enum-jobstatus">Enum: JobStatus</a><a class="toc-level-3" href="#methods-and-properties_2">Methods and properties</a><a class="toc-level-2" href="#class-computeresource">Class: ComputeResource</a><a class="toc-level-2" href="#class-creditquota">Class: CreditQuota</a><a class="toc-level-3" href="#methods-and-properties_3">Methods and properties</a><a class="toc-level-2" href="#class-creditresourceusage">Class: CreditResourceUsage</a><a class="toc-level-2" href="#class-creditusage">Class: CreditUsage</a><a class="toc-level-2" href="#class-creditusagebyresource">Class: CreditUsageByResource</a><a class="toc-level-2" href="#class-creditusagejob">Class: CreditUsageJob</a><a class="toc-level-2" href="#class-organization">Class: Organization</a><a class="toc-level-2" href="#class-workspace">Class: Workspace</a><a class="toc-level-2" href="#class-project">Class: Project</a><a class="toc-level-2" href="#class-experiment">Class: Experiment</a><a class="toc-level-2" href="#class-invitation">Class: Invitation</a><a class="toc-level-2" href="#class-usersummary">Class: UserSummary</a><a class="toc-level-2" href="#class-sseevent">Class: SSEEvent</a><a class="toc-level-2" href="#exception-platformerror">Exception: PlatformError</a><a class="toc-level-2" href="#exception-apierror">Exception: APIError</a><a class="toc-level-2" href="#exception-authenticationerror">Exception: AuthenticationError</a><a class="toc-level-2" href="#exception-capabilityerror">Exception: CapabilityError</a><a class="toc-level-3" href="#methods-and-properties_4">Methods and properties</a><a class="toc-level-2" href="#exception-jobfailederror">Exception: JobFailedError</a><a class="toc-level-2" href="#exception-jobcancellederror">Exception: JobCancelledError</a><a class="toc-level-2" href="#exception-locallimitexceeded">Exception: LocalLimitExceeded</a><a class="toc-level-3" href="#methods-and-properties_5">Methods and properties</a><a class="toc-level-2" href="#type-alias-solveresult">Type alias: SolveResult</a><a class="toc-level-2" href="#class-solveinfo">Class: SolveInfo</a><a class="toc-level-2" href="#class-isingsolveresult">Class: IsingSolveResult</a><a class="toc-level-3" href="#methods-and-properties_6">Methods and properties</a><a class="toc-level-2" href="#class-qpsolveresult">Class: QPSolveResult</a><a class="toc-level-3" href="#methods-and-properties_7">Methods and properties</a><a class="toc-level-2" href="#class-localprovider">Class: LocalProvider</a><a class="toc-level-3" href="#methods-and-properties_8">Methods and properties</a><a class="toc-level-2" href="#constant-local_limits">Constant: LOCAL_LIMITS</a><a class="toc-level-2" href="#function-classify">Function: classify</a><a class="toc-level-2" href="#function-inspect">Function: inspect</a><a class="toc-level-2" href="#function-provider_capabilities">Function: provider_capabilities</a><a class="toc-level-2" href="#function-solve">Function: solve</a><a class="toc-level-2" href="#function-convert">Function: convert</a><a class="toc-level-3" href="#conversion-routes">Conversion routes</a><a class="toc-level-2" href="#function-feasibility">Function: feasibility</a><a class="toc-level-2" href="#function-submit">Function: submit</a><a class="toc-level-2" href="#function-status">Function: status</a><a class="toc-level-2" href="#function-result">Function: result</a><a class="toc-level-2" href="#function-cancel">Function: cancel</a><a class="toc-level-2" href="#function-schemas">Function: schemas</a><a class="toc-level-3" href="#schema-inventory">Schema inventory</a><a class="toc-level-2" href="#class-isingproblem">Class: IsingProblem</a><a class="toc-level-3" href="#methods">Methods</a></div></aside>
+<p>The three sample methods accept a complete spin sequence of length <code>num_variables</code>, a dictionary covering every integer index, or a dictionary covering every declared name. Mixed partial coverage is insufficient; if both complete views are present they must agree. Extra dictionary keys are ignored. Spins must be finite real -1/+1 values excluding Booleans. Invalid samples raise <code>ValueError</code>, and a noniterable sample raises <code>TypeError</code>. <code>energy</code> evaluates the stored source polynomial including its offset, without negating MAX coefficients; evaluation overflow raises <code>ValueError</code>. <code>decode</code> returns source coordinates when a model snapshot exists, otherwise declared names or generated <code>s[index]</code> names. <code>source_objective</code> evaluates the original model after decoding, or returns <code>energy(sample)</code> for direct construction. See <a href="ising-modeller.html#evaluate-and-decode">sample contracts</a>.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="api-templates-industrial.html"><span>Previous</span><strong>Industrial template API reference</strong></a><a class="pager-card next" href="api-qubo.html"><span>Next</span><strong>QUBO solver API reference</strong></a></div></footer></main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#module-milp">Module: milp</a><a class="toc-level-2" href="#module-qubo">Module: qubo</a><a class="toc-level-2" href="#module-hubo">Module: hubo</a><a class="toc-level-2" href="#module-ising">Module: ising</a><a class="toc-level-2" href="#class-client">Class: Client</a><a class="toc-level-3" href="#shared-argument-and-failure-rules">Shared argument and failure rules</a><a class="toc-level-3" href="#methods-and-properties">Methods and properties</a><a class="toc-level-2" href="#platform-record-conventions">Platform record conventions</a><a class="toc-level-3" href="#collection-and-submission-records">Collection and submission records</a><a class="toc-level-2" href="#class-problem">Class: Problem</a><a class="toc-level-2" href="#class-job">Class: Job</a><a class="toc-level-3" href="#methods-and-properties_1">Methods and properties</a><a class="toc-level-2" href="#enum-jobstatus">Enum: JobStatus</a><a class="toc-level-3" href="#methods-and-properties_2">Methods and properties</a><a class="toc-level-2" href="#class-computeresource">Class: ComputeResource</a><a class="toc-level-2" href="#class-creditquota">Class: CreditQuota</a><a class="toc-level-3" href="#methods-and-properties_3">Methods and properties</a><a class="toc-level-2" href="#class-creditresourceusage">Class: CreditResourceUsage</a><a class="toc-level-2" href="#class-creditusage">Class: CreditUsage</a><a class="toc-level-2" href="#class-creditusagebyresource">Class: CreditUsageByResource</a><a class="toc-level-2" href="#class-creditusagejob">Class: CreditUsageJob</a><a class="toc-level-2" href="#class-organization">Class: Organization</a><a class="toc-level-2" href="#class-workspace">Class: Workspace</a><a class="toc-level-2" href="#class-project">Class: Project</a><a class="toc-level-2" href="#class-experiment">Class: Experiment</a><a class="toc-level-2" href="#class-invitation">Class: Invitation</a><a class="toc-level-2" href="#class-usersummary">Class: UserSummary</a><a class="toc-level-2" href="#class-sseevent">Class: SSEEvent</a><a class="toc-level-2" href="#exception-platformerror">Exception: PlatformError</a><a class="toc-level-2" href="#exception-apierror">Exception: APIError</a><a class="toc-level-2" href="#exception-authenticationerror">Exception: AuthenticationError</a><a class="toc-level-2" href="#exception-capabilityerror">Exception: CapabilityError</a><a class="toc-level-3" href="#methods-and-properties_4">Methods and properties</a><a class="toc-level-2" href="#exception-jobfailederror">Exception: JobFailedError</a><a class="toc-level-2" href="#exception-jobcancellederror">Exception: JobCancelledError</a><a class="toc-level-2" href="#exception-locallimitexceeded">Exception: LocalLimitExceeded</a><a class="toc-level-3" href="#methods-and-properties_5">Methods and properties</a><a class="toc-level-2" href="#type-alias-solveresult">Type alias: SolveResult</a><a class="toc-level-2" href="#class-solveinfo">Class: SolveInfo</a><a class="toc-level-2" href="#class-isingsolveresult">Class: IsingSolveResult</a><a class="toc-level-3" href="#methods-and-properties_6">Methods and properties</a><a class="toc-level-2" href="#class-qpsolveresult">Class: QPSolveResult</a><a class="toc-level-3" href="#methods-and-properties_7">Methods and properties</a><a class="toc-level-2" href="#class-localprovider">Class: LocalProvider</a><a class="toc-level-3" href="#methods-and-properties_8">Methods and properties</a><a class="toc-level-2" href="#constant-local_limits">Constant: LOCAL_LIMITS</a><a class="toc-level-2" href="#function-classify">Function: classify</a><a class="toc-level-2" href="#function-inspect">Function: inspect</a><a class="toc-level-3" href="#inspection-metrics">Inspection metrics</a><a class="toc-level-3" href="#algorithm-report">Algorithm report</a><a class="toc-level-2" href="#function-provider_capabilities">Function: provider_capabilities</a><a class="toc-level-2" href="#function-solve">Function: solve</a><a class="toc-level-2" href="#function-convert">Function: convert</a><a class="toc-level-3" href="#conversion-routes">Conversion routes</a><a class="toc-level-2" href="#function-feasibility">Function: feasibility</a><a class="toc-level-2" href="#function-submit">Function: submit</a><a class="toc-level-2" href="#function-status">Function: status</a><a class="toc-level-2" href="#function-result">Function: result</a><a class="toc-level-2" href="#function-cancel">Function: cancel</a><a class="toc-level-2" href="#function-schemas">Function: schemas</a><a class="toc-level-3" href="#schema-inventory">Schema inventory</a><a class="toc-level-3" href="#request-fields">Request fields</a><a class="toc-level-2" href="#class-isingproblem">Class: IsingProblem</a><a class="toc-level-3" href="#methods">Methods</a></div></aside>
 </div>
 <div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>
 <script src="assets/search-index.js"></script>

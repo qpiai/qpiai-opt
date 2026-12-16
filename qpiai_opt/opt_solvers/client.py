@@ -6,15 +6,29 @@ import json
 import numbers
 import re
 import time
-from datetime import datetime, timezone
+from contextlib import closing
+from contextvars import copy_context
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from queue import Empty, Queue
+from threading import TIMEOUT_MAX, Event, Thread
 from typing import Any, Dict, Iterator, List, Literal, Optional, Union, cast
 from urllib.parse import urlsplit
+from uuid import UUID
 
 import requests
+from urllib3.fields import RequestField
+from urllib3.filepost import choose_boundary, encode_multipart_formdata
 
 from .._numeric import is_finite_real
-from .exceptions import APIError, AuthenticationError, JobCancelledError, JobFailedError
+from .exceptions import (
+    APIError,
+    AuthenticationError,
+    CapabilityError,
+    JobCancelledError,
+    JobFailedError,
+    _add_exception_note,
+)
 from .platform_models import (
     ComputeResource,
     CreditQuota,
@@ -43,15 +57,75 @@ API_KEY_ERROR = (
 )
 
 
+class _StreamedUpload:
+    """A ``multipart/form-data`` body whose file part is read from disk as it is sent.
+
+    The bytes match the body Requests builds for ``files=``, without holding the file or the
+    encoded body in memory. ``tell`` and ``seek`` let a retrying transport rewind it.
+    """
+
+    _CHUNK = 2**16
+
+    def __init__(self, fields: Dict[str, str], name: str, path: Path, size: int) -> None:
+        boundary = choose_boundary()
+        part = RequestField(name=name, data=b"", filename=path.name)
+        part.make_multipart()
+        encoded, self.content_type = encode_multipart_formdata([*fields.items(), part], boundary=boundary)
+        self._tail = f"\r\n--{boundary}--\r\n".encode()
+        self._head = encoded[: -len(self._tail)]
+        self._size, self._position = size, 0
+        self._file = path.open("rb")
+
+    def __len__(self) -> int:
+        return len(self._head) + self._size + len(self._tail)
+
+    def __iter__(self) -> Iterator[bytes]:
+        while chunk := self.read(self._CHUNK):
+            yield chunk
+
+    def tell(self) -> int:
+        return self._position
+
+    def seek(self, offset: int, whence: int = 0) -> int:
+        if whence != 0 or not 0 <= offset <= len(self):
+            raise OSError("the upload body can only be rewound to an absolute position")
+        self._position = offset
+        return offset
+
+    def read(self, size: Optional[int] = -1) -> bytes:
+        end = len(self) if size is None or size < 0 else min(len(self), self._position + size)
+        parts, head, file_end = [], len(self._head), len(self._head) + self._size
+        while self._position < end:
+            if self._position < head:
+                chunk = self._head[self._position : min(end, head)]
+            elif self._position < file_end:
+                self._file.seek(self._position - head)
+                chunk = self._file.read(min(end, file_end) - self._position)
+                if not chunk or (self._position + len(chunk) == file_end and self._file.read(1)):
+                    raise OSError(f"{Path(self._file.name).name} changed size while it was uploaded")
+            else:
+                chunk = self._tail[self._position - file_end : end - file_end]
+            parts.append(chunk)
+            self._position += len(chunk)
+        return b"".join(parts)
+
+    def close(self) -> None:
+        self._file.close()
+
+
 class Client:
     """Authenticated client for QpiAI Platform resources, jobs, and storage."""
 
     DEFAULT_URL = "https://opt-server.qpiai.tech/api"
     DEFAULT_EXPERIMENT_NAME = "Default Experiment"
+    # Largest file /storage/upload accepts (backend handlers/storage.go).
+    MAX_UPLOAD_BYTES = 250 * 1024 * 1024
     _PATH_IDENTIFIER_PATTERN = re.compile(r"[A-Za-z0-9._~-]+")
     _JOB_LIST_PARAM_NAMES = frozenset(
         {"page", "page_size", "period", "status", "compute_resource_id"}
     )
+    _PROBLEM_JOB_LIST_PARAM_NAMES = _JOB_LIST_PARAM_NAMES - {"compute_resource_id"}
+    _USER_JOB_LIST_PARAM_NAMES = _JOB_LIST_PARAM_NAMES | {"method", "tier", "search"}
     _JOB_STATUS_FILTERS = {
         JobStatus.PENDING: "Pending",
         JobStatus.RUNNING: "Running",
@@ -59,6 +133,12 @@ class Client:
         JobStatus.FAILED: "Failed",
         JobStatus.CANCELLED: "Cancelled",
     }
+    # Raw states within a normalized one that the platform also filters on.
+    _RAW_STATUS_FILTERS = {"scheduled": "Scheduled", "cancel_requested": "CancelRequested"}
+    _JOB_PERIODS = ("daily", "weekly", "monthly")
+    _TERMINAL_JOB_STATES = frozenset({JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.CANCELLED})
+    # The platform runs maximumCut jobs on the QUBO solver.
+    _SOLVER_METHODS = {"QUBO": {"QUBO", "MAXIMUMCUT"}, "HUBO": {"HUBO"}, "MILP": {"MILP"}}
 
     def __init__(
         self,
@@ -138,10 +218,14 @@ class Client:
         return int(page), int(page_size)
 
     @classmethod
-    def _validated_job_list_params(cls, params: Dict[str, Any]) -> Dict[str, Any]:
-        """Validate filters accepted by problem and experiment job listings."""
+    def _validated_job_list_params(
+        cls,
+        params: Dict[str, Any],
+        supported: frozenset = _JOB_LIST_PARAM_NAMES,
+    ) -> Dict[str, Any]:
+        """Validate the filters one job-listing endpoint accepts."""
 
-        unknown = sorted(set(params) - cls._JOB_LIST_PARAM_NAMES)
+        unknown = sorted(set(params) - supported)
         if unknown:
             raise ValueError("Unsupported job-list parameters: " + ", ".join(unknown))
 
@@ -152,28 +236,45 @@ class Client:
                 validated.get("page_size", 10),
             )
             validated.update({"page": page, "page_size": page_size})
-        for name in ("period", "compute_resource_id"):
+        for name in ("period", "compute_resource_id", "search", "method"):
             if validated.get(name) is not None:
                 validated[name] = cls.validate_identifier(validated[name], name)
+                if any(ord(char) < 32 or 127 <= ord(char) < 160 for char in validated[name]):
+                    raise ValueError(f"{name} must not contain control characters")
+        if validated.get("compute_resource_id") is not None:
+            try:
+                validated["compute_resource_id"] = str(UUID(validated["compute_resource_id"]))
+            except ValueError as exc:
+                raise ValueError("compute_resource_id must be a UUID") from exc
+        if validated.get("period") is not None:
+            validated["period"] = validated["period"].lower()
+            if validated["period"] not in cls._JOB_PERIODS:
+                raise ValueError("period must be 'daily', 'weekly', or 'monthly'")
+        if validated.get("tier") is not None:
+            validated["tier"] = cls._validate_path_identifier(validated["tier"], "tier").upper()
         if validated.get("status") is not None:
             validated["status"] = cls._job_status_filter(validated["status"])
         return validated
 
     @classmethod
     def _job_status_filter(cls, value: JobStatus | str) -> str:
-        """Translate one normalized SDK job status to the platform query value."""
+        """Translate one normalized SDK job status, or a raw state the platform filters on,
+        to the platform query value."""
 
         if isinstance(value, JobStatus):
             status = value
         elif isinstance(value, str):
+            text = value.strip().lower()
+            if text in cls._RAW_STATUS_FILTERS:
+                return cls._RAW_STATUS_FILTERS[text]
             try:
-                status = JobStatus(value.strip())
+                status = JobStatus(text)
             except ValueError:
                 status = None
         else:
             status = None
         if status not in cls._JOB_STATUS_FILTERS:
-            choices = ", ".join(repr(item.value) for item in cls._JOB_STATUS_FILTERS)
+            choices = ", ".join([*(repr(item.value) for item in cls._JOB_STATUS_FILTERS), *map(repr, cls._RAW_STATUS_FILTERS)])
             raise ValueError(f"status must be one of {choices}")
         return cls._JOB_STATUS_FILTERS[status]
 
@@ -186,24 +287,76 @@ class Client:
         return value
 
     @staticmethod
-    def validate_scheduled_at(value: str) -> str:
-        """Return a timezone-aware ISO 8601 schedule timestamp."""
+    def validate_scheduled_at(value: Union[str, datetime]) -> str:
+        """Return a timezone-aware ISO 8601 timestamp or ``datetime`` as RFC 3339 text."""
 
-        value = Client.validate_identifier(value, "scheduled_at")
-        try:
-            parsed = datetime.fromisoformat(value[:-1] + "+00:00" if value.endswith("Z") else value)
-        except ValueError as exc:
-            raise ValueError("scheduled_at must be an ISO 8601 timestamp") from exc
+        if isinstance(value, datetime):
+            parsed = value
+        else:
+            value = Client.validate_identifier(value, "scheduled_at")
+            if not re.fullmatch(
+                r"(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8})[Tt ][0-9]{2}"
+                r"(?::[0-9]{2}(?::[0-9]{2}(?:[.,][0-9]+)?)?|[0-9]{2}(?:[0-9]{2}(?:[.,][0-9]+)?)?)?"
+                r"(?:[Zz]|[+-](?:[01][0-9]|2[0-3])(?::?[0-5][0-9])?)?",
+                value,
+            ):
+                raise ValueError("scheduled_at must be an ISO 8601 timestamp with a valid time and offset")
+            try:
+                parsed = datetime.fromisoformat(
+                    value[:-1] + "+00:00" if value[-1] in "zZ" else value
+                )
+            except ValueError as exc:
+                raise ValueError("scheduled_at must be an ISO 8601 timestamp") from exc
         if parsed.tzinfo is None or parsed.utcoffset() is None:
-            raise ValueError("scheduled_at must include a timezone offset")
-        return value
+            raise ValueError(
+                "scheduled_at needs a timezone, for example '2026-12-10T09:00:00Z' or "
+                "datetime(..., tzinfo=timezone.utc)"
+            )
+        if parsed.utcoffset() % timedelta(minutes=1):
+            # RFC 3339 offsets have minute resolution; state the same instant in UTC.
+            try:
+                parsed = parsed.astimezone(timezone.utc)
+            except OverflowError as exc:
+                raise ValueError("scheduled_at is outside the representable dates") from exc
+        return parsed.isoformat()
+
+    @staticmethod
+    def _routing_fields(hardware: Optional[str], tier: Optional[str]) -> Dict[str, str]:
+        """Translate classical hardware and tier selections to job request fields."""
+
+        fields = {}
+        if hardware is not None:
+            if not isinstance(hardware, str):
+                raise TypeError("hardware must be 'auto', 'cpu' or 'gpu'")
+            selected = hardware.strip().lower()
+            if selected == "qpu":
+                raise ValueError(
+                    "hardware='qpu' runs a quantum algorithm; use solve(problem, mode='platform', "
+                    "client=client, hardware='qpu', algorithm=..., "
+                    "execution=QuantumRun(device_name=...))"
+                )
+            if selected not in {"auto", "cpu", "gpu"}:
+                raise ValueError(f"hardware must be 'auto', 'cpu' or 'gpu', not {hardware!r}")
+            if selected != "auto":
+                fields["hardware_preference"] = selected
+        if tier is not None:
+            if not isinstance(tier, str):
+                raise TypeError("tier must be 'auto' or a platform tier name such as 'T1'")
+            selected = Client._validate_path_identifier(tier, "tier").upper()
+            if selected == "QPU":
+                raise ValueError("tier must name a classical solver tier; quantum algorithms select hardware='qpu'")
+            if selected != "AUTO":
+                fields["solver_tier"] = selected
+        return fields
 
     @staticmethod
     def validate_timeout(value: float, name: str = "timeout") -> float:
-        """Validate a finite positive timeout."""
+        """Validate a positive timeout within the platform's clock range."""
 
         if not is_finite_real(value) or value <= 0:
             raise ValueError(f"{name} must be a finite positive number")
+        if value >= TIMEOUT_MAX:
+            raise ValueError(f"{name} must be less than {TIMEOUT_MAX:g} seconds on this platform")
         return float(value)
 
     @classmethod
@@ -259,9 +412,10 @@ class Client:
                     message = nested
                     break
         message = message or response.text or response.reason
-        if response.status_code == 401 and body.get("code") != "ACCOUNT_REVOKED":
+        access_denied = response.status_code == 401 and isinstance(message, str) and message.startswith("Unauthorized access ")
+        if response.status_code == 401 and not access_denied and body.get("code") != "ACCOUNT_REVOKED":
             message = API_KEY_ERROR
-        error_type = AuthenticationError if response.status_code == 401 else APIError
+        error_type = AuthenticationError if response.status_code == 401 and not access_denied else APIError
         raise error_type(
             message,
             status_code=response.status_code,
@@ -323,12 +477,25 @@ class Client:
         return self._response_object(response, "API-key verification")
 
     def me(self, *, timeout: Optional[float] = None) -> Dict[str, Any]:
-        """Return the authenticated user record."""
+        """Return the authenticated user record without subscription plan prices."""
 
         request_options = {} if timeout is None else {"timeout": timeout}
-        return self._response_object(
+        user = self._response_object(
             self._request("GET", "/users/me", **request_options), "Current-user request"
         )
+        subscription = user.get("active_subscription")
+        plan = subscription.get("plan") if isinstance(subscription, dict) else None
+        if isinstance(plan, dict):
+            for price in (
+                "amount",
+                "currency_prices",
+                "gst_amount",
+                "price_per_seat",
+                "price_per_seat_currency_prices",
+                "total_prices",
+            ):
+                plan.pop(price, None)
+        return user
 
     def get_api_key(self) -> Dict[str, Any]:
         """Return the current access-token record."""
@@ -1128,6 +1295,23 @@ class Client:
             )
         )
 
+    def _get_recovery_problem(self, job: Job, *, timeout: Optional[float] = None) -> Problem:
+        """Read the registered input when its version can be linked to the job."""
+
+        if job.problem_id is None:
+            raise APIError(f"Job {job.id} has no registered problem for source verification")
+        problem = self.get_problem(job.problem_id, timeout=timeout)
+        if not self._same_identifier(job.problem_id, problem.id):
+            raise APIError(f"Job {job.id} returned an unrelated registered problem")
+        submitted_at, updated_at = job.created_at, problem.updated_at
+        if (
+            submitted_at is None or submitted_at.utcoffset() is None
+            or updated_at is None or updated_at.utcoffset() is None
+            or updated_at > submitted_at
+        ):
+            raise APIError(f"Cannot verify the registered problem version for job {job.id}")
+        return problem
+
     def list_problems(self, *, page: int = 1, page_size: int = 10) -> ProblemList:
         """Return a page of platform problems."""
 
@@ -1175,10 +1359,17 @@ class Client:
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
         method: Optional[str] = None,
-        scheduled_at: Optional[str] = None,
+        scheduled_at: Optional[Union[str, datetime]] = None,
         timeout: Optional[float] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> JobSubmission:
-        """Submit one existing problem and return its job acknowledgement."""
+        """Submit one existing problem and return its job acknowledgement.
+
+        ``hardware`` (``"auto"``, ``"cpu"`` or ``"gpu"``) and ``tier`` (``"auto"`` or a tier
+        name such as ``"T1"``) restrict where the platform runs the job; both default to
+        platform routing.
+        """
 
         problem_id = self._validate_path_identifier(problem_id, "problem_id")
         if experiment_id is not None:
@@ -1194,6 +1385,9 @@ class Client:
             method = self.validate_identifier(method, "method")
         if scheduled_at is not None:
             scheduled_at = self.validate_scheduled_at(scheduled_at)
+            if datetime.fromisoformat(scheduled_at) <= datetime.now(timezone.utc):
+                raise ValueError("scheduled_at must be in the future")
+        routing = self._routing_fields(hardware, tier)
         selected_experiment = self._select_experiment(
             experiment_id,
             experiment_name,
@@ -1202,6 +1396,7 @@ class Client:
         payload: Dict[str, Any] = {
             "problem_id": problem_id,
             "experiment_id": selected_experiment,
+            **routing,
         }
         if compute_resource_id:
             payload["compute_resource_id"] = compute_resource_id
@@ -1216,22 +1411,32 @@ class Client:
             json=payload,
             **request_options,
         )
-        return JobSubmission.model_validate(data)
+        return self._job_acknowledgement(data, problem_id)
 
     def schedule_job(
         self,
         problem_id: str,
-        scheduled_at: str,
+        scheduled_at: Union[str, datetime],
         *,
         experiment_id: Optional[str] = None,
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
         method: Optional[str] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> JobSubmission:
-        """Schedule one existing problem at a timezone-aware timestamp."""
+        """Schedule one existing classical job at least 10 minutes ahead.
+
+        ``scheduled_at`` must carry a timezone offset. ``hardware`` and ``tier`` select
+        hardware and tier as in ``submit_job``.
+        """
 
         problem_id = self._validate_path_identifier(problem_id, "problem_id")
         scheduled_at = self.validate_scheduled_at(scheduled_at)
+        earliest = datetime.now(timezone.utc) + timedelta(minutes=10)
+        if datetime.fromisoformat(scheduled_at) < earliest:
+            raise ValueError("scheduled_at must be at least 10 minutes in the future")
+        routing = self._routing_fields(hardware, tier)
         if experiment_id is not None:
             experiment_id = self._validate_path_identifier(experiment_id, "experiment_id")
         if experiment_name is not None:
@@ -1248,20 +1453,51 @@ class Client:
             "problem_id": problem_id,
             "experiment_id": selected_experiment,
             "scheduled_at": scheduled_at,
+            **routing,
         }
         if compute_resource_id:
             payload["compute_resource_id"] = compute_resource_id
         if method:
             payload["method"] = method
         data = self._request_object("POST", "/jobs/opt/schedule", json=payload)
-        return JobSubmission.model_validate(data)
+        return self._job_acknowledgement(data, problem_id)
+
+    @staticmethod
+    def _same_identifier(expected: str, actual: str) -> bool:
+        if expected == actual:
+            return True
+        try:
+            return UUID(expected) == UUID(actual)
+        except ValueError:
+            return False
+
+    @staticmethod
+    def _job_acknowledgement(data: Dict[str, Any], problem_id: str) -> JobSubmission:
+        try:
+            submission = JobSubmission.model_validate(data)
+            reported_id = submission.job.problem_id
+            if reported_id is not None and not Client._same_identifier(problem_id, reported_id):
+                raise ValueError("Job acknowledgement identifies a different problem")
+        except ValueError as exc:
+            record = data.get("job")
+            job_id = (record.get("id") or record.get("ID")) if isinstance(record, dict) else None
+            if isinstance(job_id, str) and Client._PATH_IDENTIFIER_PATTERN.fullmatch(job_id):
+                note = f"Inspect job {job_id} for problem {problem_id} before retrying the submission"
+            else:
+                note = f"Inspect jobs for problem {problem_id} before retrying the submission"
+            _add_exception_note(exc, note)
+            raise
+        return submission
 
     def get_job(self, job_id: str, *, timeout: Optional[float] = None) -> Job:
         """Return a platform job by ID."""
 
         job_id = self._validate_path_identifier(job_id, "job_id")
         request_options = {} if timeout is None else {"timeout": timeout}
-        return Job.model_validate(self._request_object("GET", f"/jobs/{job_id}", **request_options))
+        job = Job.model_validate(self._request_object("GET", f"/jobs/{job_id}", **request_options))
+        if not self._same_identifier(job_id, job.id):
+            raise APIError(f"Platform returned a different job for job ID {job_id}")
+        return job
 
     def cancel_job(self, job_id: str) -> Dict[str, Any]:
         """Request job cancellation and return the platform confirmation."""
@@ -1277,8 +1513,15 @@ class Client:
         period: Optional[str] = None,
         status: Optional[JobStatus | str] = None,
         compute_resource_id: Optional[str] = None,
+        method: Optional[str] = None,
+        tier: Optional[str] = None,
+        search: Optional[str] = None,
     ) -> JobList:
-        """Return a filtered page of the authenticated user's jobs."""
+        """Return a filtered page of the authenticated user's jobs.
+
+        ``method`` and ``tier`` match exactly, ignoring case. ``search`` matches part of a job's
+        name or ID.
+        """
 
         params = self._validated_job_list_params(
             {
@@ -1289,9 +1532,13 @@ class Client:
                     "period": period,
                     "status": status,
                     "compute_resource_id": compute_resource_id,
+                    "method": method,
+                    "tier": tier,
+                    "search": search,
                 }.items()
-                if value is not None
-            }
+                if value is not None or key in {"page", "page_size"}
+            },
+            self._USER_JOB_LIST_PARAM_NAMES,
         )
         return JobList.model_validate(self._request_object("GET", "/jobs/user", params=params))
 
@@ -1299,7 +1546,7 @@ class Client:
         """Return jobs created for one problem."""
 
         problem_id = self._validate_path_identifier(problem_id, "problem_id")
-        params = self._validated_job_list_params(params)
+        params = self._validated_job_list_params(params, self._PROBLEM_JOB_LIST_PARAM_NAMES)
         return JobList.model_validate(
             self._request_object("GET", f"/jobs/problem/{problem_id}", params=params)
         )
@@ -1324,12 +1571,32 @@ class Client:
         )
 
     def list_solvers(
-        self, *, method: Optional[str] = None, active_only: bool = False
+        self,
+        *,
+        method: Optional[str] = None,
+        hardware: Optional[str] = None,
+        active_only: bool = False,
     ) -> List[ComputeResource]:
-        """Return compute resources, optionally filtered by method and state."""
+        """Return compute resources, optionally filtered by method, hardware and state.
+
+        ``hardware="qpu"`` returns the quantum devices; pass a device's ``device_name`` to
+        ``QuantumRun(device_name=...)``. The platform lists only devices that are in service.
+        """
 
         if not isinstance(active_only, bool):
             raise ValueError("active_only must be a boolean")
+        if hardware is not None:
+            if not isinstance(hardware, str):
+                raise TypeError("hardware must be 'qpu' or 'auto'")
+            hardware = hardware.strip().lower()
+            if hardware in {"cpu", "gpu"}:
+                raise ValueError(
+                    "CPU and GPU are solver tiers rather than separate resources; list solvers "
+                    "with list_solvers(method=...) and choose the hardware with hardware= when "
+                    "solving"
+                )
+            if hardware not in {"qpu", "auto"}:
+                raise ValueError(f"hardware must be 'qpu' or 'auto', not {hardware!r}")
         expected = (
             re.findall(
                 r"[A-Z0-9]+",
@@ -1352,6 +1619,8 @@ class Client:
                 return words[: len(expected)] == expected
 
             resources = [r for r in resources if matches(r)]
+        if hardware == "qpu":
+            resources = [r for r in resources if (r.type or "").strip().upper() == "QPU"]
         if active_only:
             resources = [r for r in resources if (r.status or "").lower() == "active"]
         return resources
@@ -1363,6 +1632,19 @@ class Client:
         return ComputeResource.model_validate(
             self._request_object("GET", f"/compute-resources/{resource_id}")
         )
+
+    def _upload_file_size(self, path: Path) -> int:
+        if not path.is_file():
+            raise FileNotFoundError(f"Upload file not found: {path}")
+        size = path.stat().st_size
+        if size > self.MAX_UPLOAD_BYTES:
+            remedy = ("Use a smaller archive or solve it locally" if path.suffix.lower() == ".gz"
+                      else "Compress it with gzip (.lp.gz or .mps.gz) or solve it locally")
+            raise ValueError(
+                f"{path.name} exceeds the QpiAI Platform upload limit of "
+                f"{self.MAX_UPLOAD_BYTES // 2**20} MiB ({size:,} bytes). {remedy}"
+            )
+        return size
 
     def upload_file(
         self,
@@ -1377,8 +1659,7 @@ class Client:
         """Upload a model file and return its platform storage record."""
 
         path = Path(path)
-        if not path.is_file():
-            raise FileNotFoundError(f"Upload file not found: {path}")
+        size = self._upload_file_size(path)
         if user_id is not None:
             user_id = self._validate_path_identifier(user_id, "user_id")
         if organization_id is not None:
@@ -1400,15 +1681,18 @@ class Client:
             data["workspace_id"] = workspace_id
         if project_id:
             data["project_id"] = project_id
-        with path.open("rb") as file_handle:
+        body = _StreamedUpload(data, "file", path, size)
+        try:
             request_options = {} if timeout is None else {"timeout": timeout}
             response = self._request(
                 "POST",
                 "/storage/upload",
-                data=data,
-                files={"file": (path.name, file_handle)},
+                data=body,
+                headers={"Content-Type": body.content_type},
                 **request_options,
             )
+        finally:
+            body.close()
         payload = self._response_object(response, "Storage upload")
         storage = payload.get("storage")
         if not isinstance(storage, dict):
@@ -1497,6 +1781,16 @@ class Client:
     ) -> Iterator[SSEEvent]:
         """Yield decoded server-sent events for one job."""
 
+        return self._stream_job(job_id, connect_timeout=connect_timeout, read_timeout=read_timeout)
+
+    def _stream_job(
+        self,
+        job_id: str,
+        *,
+        connect_timeout: Optional[float],
+        read_timeout: float,
+        stop: Optional[Event] = None,
+    ) -> Iterator[SSEEvent]:
         job_id = self._validate_path_identifier(job_id, "job_id")
         connect_timeout = self.validate_timeout(
             self.timeout if connect_timeout is None else connect_timeout,
@@ -1524,6 +1818,8 @@ class Client:
 
         try:
             for raw_line in response.iter_lines(decode_unicode=False):
+                if stop is not None and stop.is_set():
+                    return
                 if isinstance(raw_line, bytes):
                     try:
                         line = raw_line.decode("utf-8")
@@ -1557,17 +1853,21 @@ class Client:
         finally:
             response.close()
 
-    def _poll_job(self, job_id, *, deadline, timeout, poll_interval):
-        while time.monotonic() < deadline:
+    def _poll_job(self, job_id, *, deadline, timeout, poll_interval, stop: Event):
+        while not stop.is_set() and time.monotonic() < deadline:
             remaining = max(1e-6, deadline - time.monotonic())
             try:
-                return self.get_job(job_id, timeout=min(self.timeout, remaining))
+                job = self.get_job(job_id, timeout=min(self.timeout, remaining))
             except (requests.RequestException, APIError) as exc:
                 if isinstance(exc, APIError) and not self._is_transient_api_error(exc):
                     raise
                 if time.monotonic() >= deadline:
                     raise TimeoutError(f"Job {job_id} did not complete within {timeout}s") from None
-                time.sleep(min(poll_interval, max(0.0, deadline - time.monotonic())))
+                stop.wait(min(poll_interval, TIMEOUT_MAX, max(0.0, deadline - time.monotonic())))
+            else:
+                if time.monotonic() < deadline:
+                    return job
+                break
         raise TimeoutError(f"Job {job_id} did not complete within {timeout}s")
 
     def wait_for_job(
@@ -1585,86 +1885,125 @@ class Client:
         poll_interval = self.validate_timeout(poll_interval, "poll_interval")
         use_sse = self.validate_boolean(use_sse, "use_sse")
         deadline = time.monotonic() + timeout
+        stop = Event()
+        completion: Queue[Job | BaseException] = Queue(maxsize=1)
+
+        def monitor() -> None:
+            try:
+                job = self._wait_for_job(job_id, deadline, timeout, poll_interval, use_sse, stop)
+            except BaseException as exc:
+                completion.put_nowait(exc)
+            else:
+                completion.put_nowait(job)
+
+        # Requests timeouts limit socket inactivity. Keep the caller's deadline independent
+        # of a read that stays active through heartbeats or a slowly delivered response body.
+        Thread(target=copy_context().run, args=(monitor,), name="qpiai-opt-job-monitor", daemon=True).start()
+        try:
+            while True:
+                remaining = max(0.0, deadline - time.monotonic())
+                try:
+                    result = completion.get(timeout=min(remaining, TIMEOUT_MAX))
+                except Empty:
+                    if time.monotonic() >= deadline:
+                        raise TimeoutError(f"Job {job_id} did not complete within {timeout}s") from None
+                else:
+                    break
+        finally:
+            stop.set()
+        if isinstance(result, BaseException):
+            raise result
+        return result
+
+    def _wait_for_job(self, job_id, deadline, timeout, poll_interval, use_sse, stop: Event) -> Job:
         initial = self._poll_job(
-            job_id, deadline=deadline, timeout=timeout, poll_interval=poll_interval
+            job_id, deadline=deadline, timeout=timeout, poll_interval=poll_interval, stop=stop
         )
         self._raise_unknown_status(initial)
-        if initial.normalized_status in {
-            JobStatus.COMPLETED,
-            JobStatus.FAILED,
-            JobStatus.CANCELLED,
-        }:
+        if initial.normalized_status in self._TERMINAL_JOB_STATES:
             return self._terminal_job(initial)
         if use_sse:
             for attempt in range(3):
                 try:
                     remaining = deadline - time.monotonic()
-                    if remaining <= 0:
+                    if remaining <= 0 or stop.is_set():
                         raise TimeoutError(f"Job {job_id} did not complete within {timeout}s")
-                    for event in self.stream_job(
+                    with closing(self._stream_job(
                         job_id,
                         connect_timeout=min(self.timeout, remaining),
                         read_timeout=min(30.0, remaining),
-                    ):
-                        if isinstance(event.data, dict):
-                            if "status" in event.data:
+                        stop=stop,
+                    )) as events:
+                        for event in events:
+                            if time.monotonic() >= deadline:
+                                raise TimeoutError(f"Job {job_id} did not complete within {timeout}s")
+                            if event.event in {"done", "error"}:
+                                break
+                            if isinstance(event.data, dict) and "status" in event.data:
                                 status = JobStatus.normalize(event.data["status"])
-                                if status == JobStatus.UNKNOWN:
-                                    raise APIError(
-                                        f"Job {job_id} stream returned unknown status "
-                                        f"{event.data['status']!r}"
-                                    )
-                                if status in {
-                                    JobStatus.COMPLETED,
-                                    JobStatus.FAILED,
-                                    JobStatus.CANCELLED,
-                                }:
-                                    remaining = max(1e-6, deadline - time.monotonic())
-                                    return self._terminal_job(
-                                        self.get_job(
-                                            job_id,
-                                            timeout=min(self.timeout, remaining),
-                                        )
-                                    )
-                        if event.event == "done":
-                            remaining = max(1e-6, deadline - time.monotonic())
-                            return self._terminal_job(
-                                self.get_job(
-                                    job_id,
-                                    timeout=min(self.timeout, remaining),
-                                )
-                            )
-                        if time.monotonic() >= deadline:
-                            raise TimeoutError(f"Job {job_id} did not complete within {timeout}s")
+                                if status in self._TERMINAL_JOB_STATES or status == JobStatus.UNKNOWN:
+                                    break
+                        else:
+                            continue
+                    # The stream is a notification. Fetch the job for settled metadata,
+                    # and keep polling if the job endpoint still reports an active state.
+                    break
                 except (requests.RequestException, APIError) as exc:
                     if isinstance(exc, APIError) and not self._is_transient_api_error(exc):
                         raise
                     if time.monotonic() >= deadline:
                         break
-                    time.sleep(min(2**attempt, max(0.0, deadline - time.monotonic())))
-        while time.monotonic() < deadline:
+                    stop.wait(min(2**attempt, max(0.0, deadline - time.monotonic())))
+        while not stop.is_set() and time.monotonic() < deadline:
             job = self._poll_job(
-                job_id, deadline=deadline, timeout=timeout, poll_interval=poll_interval
+                job_id, deadline=deadline, timeout=timeout, poll_interval=poll_interval, stop=stop
             )
             self._raise_unknown_status(job)
-            if job.normalized_status in {
-                JobStatus.COMPLETED,
-                JobStatus.FAILED,
-                JobStatus.CANCELLED,
-            }:
+            if job.normalized_status in self._TERMINAL_JOB_STATES:
                 return self._terminal_job(job)
-            time.sleep(min(poll_interval, max(0.0, deadline - time.monotonic())))
+            stop.wait(min(poll_interval, TIMEOUT_MAX, max(0.0, deadline - time.monotonic())))
         raise TimeoutError(f"Job {job_id} did not complete within {timeout}s")
 
     @staticmethod
     def _terminal_job(job: Job) -> Job:
-        if job.normalized_status == JobStatus.FAILED:
-            raise JobFailedError(job.id, job.error or "unknown backend error")
-        if job.normalized_status == JobStatus.CANCELLED:
-            raise JobCancelledError(job.id, job.cancellation_reason or job.error or "cancelled")
-        if job.normalized_status == JobStatus.COMPLETED:
+        status = job.normalized_status
+        if status == JobStatus.FAILED:
+            error = JobFailedError(job.id, job.error or "unknown backend error")
+        elif status == JobStatus.CANCELLED:
+            error = JobCancelledError(job.id, job.cancellation_reason or job.error or "cancelled")
+        elif status == JobStatus.COMPLETED:
             return job
-        raise APIError(f"Job {job.id} emitted a terminal event but status is {job.status!r}")
+        else:
+            raise APIError(f"Job {job.id} is not terminal (status {job.status!r})")
+        error.problem_id = job.problem_id
+        error.qos_job_ids = tuple(job.qos_job_ids)
+        raise error
+
+    @classmethod
+    def _validate_classical_job(cls, job: Job, method: str) -> None:
+        if job.method and job.method.upper() not in cls._SOLVER_METHODS[method]:
+            raise ValueError(f"Job {job.id} is a {job.method} job, not a {method} job")
+        if (job.hardware or "").casefold() == "qpu" or (job.solver_tier or "").casefold() == "qpu":
+            raise CapabilityError(
+                method,
+                requested_mode="platform",
+                available_providers={},
+                reason=f"job {job.id} records QPU circuit execution and has no classical solve result",
+                compatible_alternatives=("status(client, job_id)", "result(client, job_id) for circuit data"),
+            )
+
+    @classmethod
+    def _completed_job(cls, job: Job, method: Optional[str] = None) -> Job:
+        """Return a completed job; a failed, cancelled or unknown one raises as a wait does,
+        and one of another method than the reading solver's raises ``ValueError``."""
+
+        kind = "Job" if method is None else f"{method} job"
+        if method is not None:
+            cls._validate_classical_job(job, method)
+        cls._raise_unknown_status(job)
+        if job.normalized_status in {JobStatus.PENDING, JobStatus.RUNNING}:
+            raise RuntimeError(f"{kind} {job.id} is {job.normalized_status.value}, not completed")
+        return cls._terminal_job(job)
 
     @staticmethod
     def _raise_unknown_status(job: Job) -> None:
@@ -1681,8 +2020,25 @@ class Client:
         if not isinstance(job, Job):
             raise TypeError("job must be a platform Job")
         value = job.server_response
-        if value is None and job.server_response_id:
-            value = self.download_result_by_id(job.server_response_id, timeout=timeout)
+        result_id = job.server_response_id
+        if value is None or isinstance(value, str) and not value.strip():
+            value = None
+            if result_id:
+                if result_id.startswith("s3://"):
+                    value = result_id
+                elif isinstance(job.server_response, str) or re.fullmatch(r"[0-9a-fA-F]{24}", result_id):
+                    # Job listings omit the legacy response body. The job endpoint
+                    # resolves its MongoDB reference and returns the stored response.
+                    current = self.get_job(job.id, timeout=timeout)
+                    value = current.server_response
+                    result_id = current.server_response_id or result_id
+                if value is None or isinstance(value, str) and not value.strip():
+                    if re.fullmatch(r"[0-9a-fA-F]{24}", result_id):
+                        raise APIError(f"Job {job.id} is missing its stored solver result")
+                    value = (
+                        result_id if result_id.startswith("s3://")
+                        else self.download_result_by_id(result_id, timeout=timeout)
+                    )
         if isinstance(value, str):
             if value.startswith("s3://"):
                 value = self.download_result(value, timeout=timeout)

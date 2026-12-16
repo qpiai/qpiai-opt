@@ -342,7 +342,7 @@ violations = model.constraint_violations(solution)
 feasible = model.is_feasible(solution)
 ```
 
-The default `1e-6` tolerance matches local linear-solver feasibility. For a linear constraint, the threshold is scaled by the larger of one, the row activity, and the row bound. Variable-domain and SOS checks use the tolerance directly. Supply `tolerance=...` when your application requires a different verification threshold.
+The default tolerance is `1e-6`. Rows evaluated at exact integer coordinates, variable domains, and SOS checks use it directly. Continuous rows scale the threshold by the larger of one, the absolute row activity, and the absolute row bound. Supply `tolerance=0` to check the represented source equations without a tolerance.
 
 The assignment must contain every source variable. Validation covers:
 

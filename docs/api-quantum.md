@@ -52,10 +52,10 @@ SamplingVQE(ansatz="standard", optimizer="cobyla", max_iterations=100,
 | `ansatz` | `str \| Circuit \| Callable[[int], Circuit]` | `"standard"`, `"hardware_efficient"`, `"two_local"`, a circuit, or a factory receiving the problem's qubit count. |
 | `optimizer` | `str` | A named optimizer; custom optimizer callbacks are rejected. |
 | `max_iterations` | `int` | Positive optimizer budget; Boolean values are rejected. |
-| `initial_point` | `Sequence[float] \| None` | Finite vector with one value per bindable circuit angle. `None` lets VQE initialize through the QpiAI Quantum SDK; SamplingVQE samples uniformly on `[0, 2*pi)`. A local execution seed controls random initialization. |
+| `initial_point` | `Sequence[float] \| None` | Finite vector with one value per optimizer parameter of the ansatz. `None` lets VQE initialize through the QpiAI Quantum SDK; SamplingVQE samples uniformly on `[0, 2*pi)`. A local execution seed controls random initialization. |
 | `aggregation` | `CVaR \| None` | SamplingVQE only; `None` uses sampled expectation. |
 
-Both classes expose `build_circuit(problem, parameters, measurements=False) -> Circuit` and `run(problem, *, execution=None, mode="local") -> QuantumResult`. They accept explicit optimization QUBO/Ising input or a real Pauli `QubitHamiltonian`. SamplingVQE requires diagonal I/Z terms; VQE also accepts X/Y terms. Custom ansätze must have exactly the problem width, contain no measurements, and have at least one bindable parameter. Each parametric gate must have exactly one angle. Parameters bind in circuit operation order; inspection reports the count.
+Both classes expose `build_circuit(problem, parameters, measurements=False) -> Circuit` and `run(problem, *, execution=None, mode="local") -> QuantumResult`. They accept explicit optimization QUBO/Ising input or a real Pauli `QubitHamiltonian`. SamplingVQE requires diagonal I/Z terms; VQE also accepts X/Y terms. Custom ansätze must have exactly the problem width, contain no measurements, and have at least one optimizer parameter. A parameter is a gate angle marked with `qpiai_quantum.algorithms.opt.parameterize(circuit, index, ...)`; unmarked angles stay fixed, and one index may drive several angles. The parameter vector has one value per index; inspection reports the count.
 
 Generic VQE returns the optimized variational energy as `eigenvalue`. Generic SamplingVQE returns the lowest observed computational-basis energy, with the optimized expectation or CVaR in `quantum.algorithm_metadata["optimized_aggregate"]`. Optimization-origin runs instead return a source-feasible candidate when one was observed. The optimized aggregate is not the returned candidate's source objective.
 
@@ -73,7 +73,7 @@ Each omitted `qaoa` creates a separate default QAOA configuration.
 | `min_variables` | `int` | Integer in `[1, 20]`, excluding Boolean values. The algorithm can reduce further to satisfy exact residual-work limits. |
 | `eliminations_per_step` | `int` | Positive maximum number of disjoint pair relations selected per stage. |
 
-`run(problem, *, execution=None, mode="local") -> QuantumResult` accepts explicit optimization QUBO/Ising input, including supported dictionaries. It rejects generic Hamiltonians. It requires the compiled local runtime and QCloud authentication in either mode. There is no static `build_circuit` method. The [recursive workflow](quantum-optimization.md#recursive-qaoa) explains reconstruction, zero-stage behavior, and the heuristic guarantee.
+`run(problem, *, execution=None, mode="local") -> QuantumResult` accepts explicit optimization QUBO/Ising input, including supported dictionaries. It rejects generic Hamiltonians. It requires the compiled local runtime; local and QCloud-simulator runs also require QCloud authentication, while a QPU run through `solve(..., hardware="qpu")` uses only the Opt `Client`. `QuantumRun(sample_selection="most_likely")` raises `CapabilityError`. There is no static `build_circuit` method. The [recursive workflow](quantum-optimization.md#recursive-qaoa) explains reconstruction, zero-stage behaviour, and the heuristic guarantee.
 
 ## Class: `ADAPTQAOA`
 
@@ -105,24 +105,25 @@ optimizer(objective, initial_parameters, max_iterations)
 # Return (parameters, value) or (parameters, value, info).
 ```
 
-`objective` accepts a one-dimensional finite NumPy parameter vector and returns a finite `float`; evaluating it can execute a circuit. `initial_parameters` is a detached one-dimensional NumPy array. Returned `parameters` must have the same length and finite real entries; `value` must be finite. Optional `info` is a mapping whose recognized diagnostics are `nfev` and `nit` (non-negative integral values or `None`), `history` (finite objective values), and `param_history` (finite vectors matching the parameter count). Missing histories default to empty lists and missing counts to `None`. Malformed diagnostics fail before final circuit execution. The callback owns its stopping behavior and must honor the caller's resource budget.
+`objective` accepts a one-dimensional finite NumPy parameter vector and returns a finite `float`; evaluating it can execute a circuit. `initial_parameters` is a detached one-dimensional NumPy array. Returned `parameters` must have the same length and finite real entries; `value` must be finite. Optional `info` is a mapping whose recognized diagnostics are `nfev` and `nit` (non-negative integral values or `None`), `history` (finite objective values), and `param_history` (finite vectors matching the parameter count). Missing histories default to empty lists and missing counts to `None`. Malformed diagnostics fail before final circuit execution. The callback owns its stopping behaviour and must honor the caller's resource budget.
 
 ## Class: `QuantumRun`
 
 ```text
 QuantumRun(*, shots=1024, experiment_name=None, timeout=None,
-           seed=None, device_name=None)
+           seed=None, device_name=None, sample_selection="best")
 ```
 
 | Field | Type | Contract |
 | --- | --- | --- |
-| `shots` | `int` | Strict positive integer per circuit execution, not a total variational-run budget. |
-| `experiment_name` | `str \| None` | Non-empty stripped name. Platform omission uses `"Default Experiment"`; an explicit name must identify an existing experiment. |
-| `timeout` | `float \| None` | Finite positive platform circuit timeout in seconds. Rejected locally. It is not a total algorithm deadline. |
+| `shots` | `int` | Strict positive integer per circuit execution, not a total variational-run budget. QPU runs accept at most 100,000. |
+| `experiment_name` | `str \| None` | Non-empty stripped name. On the platform, an explicit name must identify an existing experiment. When it is omitted, QCloud simulators use `"Default Experiment"`, and QPU runs use the experiment selected on the `Client`, or `"Default Experiment"` if none is selected. |
+| `timeout` | `float \| None` | Finite positive platform circuit timeout in seconds; a QPU run waits up to this long for each circuit job and defaults to 5,400 seconds. Rejected locally. It is not a total algorithm deadline. |
 | `seed` | `int \| None` | Strict integer in `[0, 2**32 - 1]`; local sampling, random initialization, and supported SPSA random calls. Rejected in platform mode. |
-| `device_name` | `str \| None` | Non-empty stripped QCloud selection; omission uses `"QpiAI-Indus-1"` in platform mode. Rejected locally; `"QpiAI-QSV-Local"` is rejected in platform mode. |
+| `device_name` | `str \| None` | Non-empty stripped device name, required in platform mode: a QPU from `client.list_solvers(hardware="qpu")` with `hardware="qpu"`, or a QCloud simulator from the QpiAI Quantum SDK registry. Rejected locally; `"QpiAI-QSV-Local"` is rejected in platform mode. |
+| `sample_selection` | `Literal["best", "most_likely"]` | `"best"` returns the best feasible sample observed across the run; `"most_likely"` returns the final circuit's most frequent bitstring. Case and `-` versus `_` are ignored. See [sample selection](quantum-optimization.md#sample-selection). |
 
-Omitting the `execution` argument uses `QuantumRun()`. Execution accepts only `mode="local"` or `mode="platform"`. Gate-based optimization uses QCloud authentication and accepts execution settings through `QuantumRun`. Do not pass an Opt `Client` or solver options such as `time_limit` (an LP/MILP/QP time limit) or `num_reads` (a QUBO/HUBO/Ising sampling count). Select `mode="platform"` explicitly for QCloud execution; `mode="auto"` and `allow_platform=True` are rejected.
+Omitting the `execution` argument uses `QuantumRun()`. Execution accepts only `mode="local"` or `mode="platform"`; `mode="auto"` and `allow_platform=True` are rejected. Local and QCloud-simulator execution use QCloud authentication and reject an Opt `Client`. QPU execution takes `client=` and `hardware="qpu"` and needs no QCloud login; it rejects `tier=` and a resource ID. The algorithms' own `run()` methods execute locally or on a QCloud simulator only; QPU execution goes through `solve()`, and a physical device name in `run(..., mode="platform")` is rejected. Do not pass solver options such as `time_limit` (an LP/MILP/QP time limit) or `num_reads` (a QUBO/HUBO/Ising sampling count).
 
 ## Class: `CVaR`
 
@@ -166,17 +167,18 @@ Keyword-only Pydantic fields:
 | Field | Type | Default and meaning |
 | --- | --- | --- |
 | `bitstring` | `str` | Required non-empty binary measurement string, most significant bit first. Its rightmost bit is qubit zero. |
-| `count` | `int` | Required strict non-negative observation count. |
+| `count` | `int` | Required strict positive observation count. |
 | `probability` | `float` | Required finite frequency in `[0, 1]` within this candidate distribution. |
 | `internal_energy` | `float` | Required finite energy in the canonical minimizing representation, including its offset; it can differ from the restored source objective for compiled models. |
 | `objective` | `float \| None` | `None`; restored source objective when evaluable. |
+| `exact_objective` | `str \| None` | `None` in older results and for generic Hamiltonians. A rational string the SDK uses to rank source objectives that round to the same float; `objective` must be its float value. |
 | `feasible` | `bool \| None` | `None`; source feasibility when known. |
 | `solution` | `list[int \| float] \| None` | `None`; finite coordinates in the problem's binary or spin order. |
 | `variable_assignment` | `dict[str, int \| float] \| None` | `None`; finite source-name coordinates when available. |
 
 ## Class: `LogicalCircuitInfo`
 
-`LogicalCircuitInfo(*, depth, size, gate_counts)` requires strict non-negative integer `depth` and `size` and a `dict[str, int]` of non-empty gate names to strict non-negative counts. Metrics describe the logical circuit before physical routing and native-gate decomposition.
+`LogicalCircuitInfo(*, depth, size, gate_counts, num_qubits=None)` requires nonnegative integer depth, size, and gate counts. `num_qubits` is the logical register width when recorded. Metrics describe the circuit before physical routing and native-gate decomposition.
 
 ## Class: `QuantumDiagnostics`
 
@@ -184,7 +186,7 @@ Keyword-only Pydantic fields; unknown fields are rejected:
 
 | Field | Type | Default and meaning |
 | --- | --- | --- |
-| `algorithm` | `str` | Required non-empty algorithm name. |
+| `algorithm` | `Literal["QAOA", "VQE", "SamplingVQE", "ADAPTQAOA", "RecursiveQAOA"]` | Recorded algorithm. |
 | `backend` | `str` | Required non-empty actual execution backend. |
 | `shots` | `int` | Required strict positive shots per circuit. |
 | `optimizer` | `str \| None` | `None`; non-empty name when known. |
@@ -194,15 +196,20 @@ Keyword-only Pydantic fields; unknown fields are rejected:
 | `parameter_history` | `list[list[float]]` | `[]`; finite optimizer parameter vectors when returned. |
 | `counts` | `dict[str, int]` | `{}`; binary strings to strict non-negative counts; zero entries are removed. |
 | `candidates` | `list[QuantumSample]` | `[]`; observed candidate distribution. |
-| `job_ids` | `list[str]` | `[]`; actual non-empty QCloud circuit job identifiers. |
+| `sample_selection` | `Literal["best", "most_likely"]` | `"best"`; the selection that chose the result. |
+| `sense` | `Literal["MIN", "MAX"] \| None` | `None`; the source objective sense of an optimization input, by which `best_sample` must be the best feasible candidate, ties going to the smallest bitstring. `None` for a `QubitHamiltonian` input, whose `best_sample` has the lowest energy, and in results saved by an SDK that did not record it. |
+| `best_sample` | `QuantumSample \| None` | `None`; best source-feasible sample in `candidates`, with counts and probability from that population. It must be feasible and one of `candidates`. |
+| `most_likely_sample` | `QuantumSample \| None` | `None`; most frequent bitstring of the final circuit, with count and probability from its distribution. It must agree with `counts`, ties going to the smallest bitstring. `None` for RecursiveQAOA and `QubitHamiltonian` input. |
+| `job_ids` | `list[str]` | `[]`; circuit job identifiers: QCloud job IDs for QCloud simulation, Opt job IDs for QPU runs. |
+| `qos_job_ids` | `list[str]` | `[]`; IDs of the device jobs that a QPU run's Opt jobs started. Several may belong to one Opt job. |
 | `logical_circuit` | `LogicalCircuitInfo \| None` | `None`; measured logical metrics when available. |
-| `qpu_metadata` | `list[dict[str, JSONValue]]` | `[]`; metadata returned by the QpiAI Quantum SDK. |
+| `qpu_metadata` | `list[dict[str, JSONValue]]` | `[]`; metadata returned by the QpiAI Quantum SDK, or for a QPU run one entry per circuit with its Opt `job_id` and any `qos_job_id`, `shots`, and `run_seconds` the platform returned. |
 | `transformations` | `list[dict[str, JSONValue]]` | `[]`; explicit mathematical representation records. |
 | `algorithm_metadata` | `dict[str, JSONValue]` | `{}`; algorithm-specific diagnostics. |
 
 `JSONValue` denotes JSON null, Boolean, integer, finite floating-point number, string, list of JSON values, or string-keyed object of JSON values. Non-finite numbers, non-string metadata keys, unsupported objects, and cycles are rejected. List and dictionary defaults are independent for every instance.
 
-For QAOA, VQE, SamplingVQE, and ADAPT-QAOA, `counts` holds the final distribution. RecursiveQAOA holds reconstructed full-register observations across stages; its unsampled exact residual is recorded separately. Candidate counts can therefore exceed `shots`, and candidate probabilities need not match the final `counts` distribution. See [result semantics](quantum-optimization.md#results-and-automation).
+For QAOA, VQE, SamplingVQE, and ADAPT-QAOA, a final distribution totals `shots`. An optimization result with that distribution includes its modal summary. RecursiveQAOA holds reconstructed full-register observations across stages and records its unsampled exact residual separately. Each candidate probability is its count divided by the sum of the accumulated candidate counts. That population includes the final observations when the algorithm reports both distributions, so a candidate count can exceed `shots`. See [result semantics](quantum-optimization.md#results-and-automation).
 
 ### Algorithm metadata
 
@@ -234,6 +241,7 @@ QAOA with `WarmStart` adds:
 | `relaxation_global` | `False` for automatic relaxation; `None` for a supplied solution. |
 | `relaxed_solution` | `list[float]`; binary probabilities before clipping, in variable order. |
 | `clipped_solution` | `list[float]`; probabilities clipped to `[epsilon, 1 - epsilon]`. |
+| `clipped_complement` | `list[float]`; one minus each clipped probability. |
 | `relaxation_success` | `bool`; automatic optimizer's success flag. |
 | `relaxation_objective` | `float`; automatic box-relaxation objective. |
 | `relaxation_offset` | `float`; add to `relaxation_objective` to obtain the full minimizing Ising energy at the relaxed point. |
@@ -265,11 +273,11 @@ Each selection record contains `layer: int` (zero-based), `gradient_norm: float`
 | `quantum_stages` | `int`; number of QAOA reduction stages. |
 | `quantum_execution_performed` | `bool`; whether any QAOA stage ran. |
 | `residual_variables` | `int`; size of the final reduced register. |
-| `residual_solver` | `str`; `"qpiai-opt local exact Ising"`. |
+| `residual_solver` | `str`; `"qpiai-opt local exact Ising"`, or `"exact integer Ising refinement"` when a residual coefficient rounds in binary64. |
 | `residual_objective` | `float`; exact objective of the reduced Ising problem. |
 | `optimization_offset` | `float`; initial minimizing Ising constant after binary-to-spin conversion for QUBO input, or zero for Ising input. |
 | `reconstructed_internal_energy` | `float`; full original canonical minimizing energy of the reconstructed residual candidate. |
-| `residual_candidate` | `dict`; `bitstring: str` in the full register, restored `objective: float`, and source `feasible: bool`. This candidate need not be selected as the top-level result. |
+| `residual_candidate` | `dict`; full-register `bitstring: str`, restored `objective: float`, `exact_objective: str` in rational form, source `feasible: bool`, and source-name `variable_assignment: dict`. The top-level result can select an observed sample instead. |
 | `candidate_distribution` | `str`; `"reconstructed full-register samples from all QAOA stages"`. |
 
 Each reduction record contains `input_variables: int`, `output_variables: int`, and `relations: list[dict]`. Its `objective_history_range: list[int]` and `parameter_history_range: list[int]` are half-open `[start, end]` slices into the corresponding concatenated histories. Each relation contains original-register indices `eliminated: int` and `retained: int`, `sign: int` in `{-1, 1}`, `correlation: float` in `[-1, 1]`, and `absolute_correlation: float`. The relation is `s_eliminated = sign * s_retained`.
@@ -290,12 +298,15 @@ Keyword-only fields:
 | `variable_assignment` | `dict[str, int \| float] \| None` | `None`; finite source assignment, including decoding when retained. |
 | `eigenvalue` | `float \| None` | `None`; required finite generic Hamiltonian estimate. |
 | `solve_info` | `QuantumSolveInfo \| None` | `None` for manual construction; attached by completed SDK algorithms. |
-| `job_id`, `problem_id` | `str \| None` | Each `None`; the composite algorithm has no optimization-platform job. Circuit IDs are in diagnostics. |
+| `job_id` | `str \| None` | `None`; the composite algorithm has no single platform job. Circuit job IDs are in diagnostics. |
+| `problem_id` | `str \| None` | `None`, or the problem a QPU run registered. |
+| `hardware`, `tier`, `hardware_label`, `allocation` | `str \| None` | Each `None` except on a QPU run, which reports `hardware="qpu"` and the platform's label and allocation; `tier` stays `None` because QPU jobs have no solver tier. |
+| `credits_used` | `int \| None` | `None`, or for a QPU run the credits charged across its circuit jobs; `None` when any job lacks a reported charge. |
 | `solver_time_s`, `compute_time_s` | `float \| None` | Each `None`; finite non-negative durations in seconds when measured. |
 
-For optimization problems, gate-based methods return the best source-feasible assignment seen across the run, according to the source MIN/MAX objective. Selection uses objective value, not observation count. RecursiveQAOA also considers the reconstructed exact-residual candidate.
+For optimization problems, `sample_selection="best"` returns the best source-feasible assignment seen across the run, according to the source MIN/MAX objective, and RecursiveQAOA also considers the reconstructed exact-residual candidate. `sample_selection="most_likely"` returns the final circuit's most frequent bitstring, or no solution when that bitstring is infeasible.
 
-An optimization result supplies `objective`, `solution`, and `variable_assignment` together, or leaves all three `None` when no usable candidate was observed. It cannot contain `eigenvalue`. A generic Hamiltonian result requires `eigenvalue` and forbids those three fields. QUBO vectors contain only 0/1; Ising vectors contain only -1/+1. Source assignments may contain other finite values after decoding.
+An optimization result supplies `objective`, `solution`, and `variable_assignment` together, or leaves all three `None` when no usable candidate was observed. They must be the sample `quantum.sample_selection` names: the feasible most likely sample, or the best sample, which only RecursiveQAOA's residual candidate from outside the sampled population can replace. Attached `solve_info` must agree with the result's class, execution mode, objective, and guarantee. It cannot contain `eigenvalue`. A generic Hamiltonian result requires `eigenvalue` and forbids those three fields. QUBO vectors contain only 0/1; Ising vectors contain only -1/+1. Source assignments may contain other finite values after decoding.
 
 Properties `counts`, `parameters`, and `history` return the corresponding diagnostics containers. `info() -> QuantumSolveInfo` returns a detached deep copy; manually constructed results without information raise `RuntimeError`. `runtime(unit="s", *, kind="compute") -> float | None` accepts units `"s"`, `"ms"`, or `"us"` and kinds `"compute"` or `"solver"`; unavailable values stay `None`. `compute_time_ms`, `compute_time_us`, `solver_time_ms`, and `solver_time_us` are equivalent unit views. Invalid units, kinds, or unrepresentable conversions raise `ValueError`.
 
@@ -307,15 +318,15 @@ This keyword-only Pydantic model inherits the [common solve information fields](
 | --- | --- | --- |
 | `problem_class` | `Literal["QUBO", "ISING", "QUBIT_HAMILTONIAN"]` | Required. |
 | `execution_mode` | `Literal["local", "platform"]` | Required. |
-| `termination` | `Literal["completed", "limit_reached", "failed"]` | Required; never claims an optimal termination. |
+| `termination` | `Literal["completed", "limit_reached", "failed"]` | Required. QAOA, VQE, and SamplingVQE report `"limit_reached"` when their built-in optimizer stops at its iteration or evaluation limit. ADAPTQAOA reports it when an inner optimizer hits a limit or the run reaches `max_layers`, and RecursiveQAOA when the optimizer of any stage hits a limit. Custom optimizers supply no termination status. |
 | `optimality_proven` | `Literal[False]` | Defaults to `False`. |
-| `guarantee` | `Literal["best_found", "none", "unknown"]` | Required; usable optimization candidates use `"best_found"`. |
+| `guarantee` | `Literal["best_found", "feasible_only", "none", "unknown"]` | Required. `"best_found"` for the best observed solution or a most likely sample that ties it; `"feasible_only"` for a feasible most likely sample that is worse; `"none"` without a usable solution; `"unknown"` for generic Hamiltonian estimates. |
 | `transformed` | `bool` | Required transformation indicator. |
 
-Inherited fields are `provider: str`, `solver: str | None = None`, `method: str | None = None`, required `has_usable_solution: bool` and `solution_feasible: bool | None`, `source_objective: float | None = None`, and `settings: dict[str, int | float | str | bool] = {}`. Generic Hamiltonian estimates cannot claim a usable variable assignment. Frozen field assignment does not make nested dictionaries immutable.
+Inherited fields are `provider: str`, `solver: str | None = None`, `method: str | None = None`, required `has_usable_solution: bool` and `solution_feasible: bool | None`, `source_objective: float | None = None`, `settings: dict[str, int | float | str | bool] = {}`, and the execution fields `hardware`, `tier`, `hardware_label`, `allocation`, and `credits_used`, which equal the result's. Generic Hamiltonian estimates cannot claim a usable variable assignment. Frozen field assignment does not make nested dictionaries immutable.
 
 ## QpiAI Quantum SDK types
 
-`Circuit`, `QubitHamiltonian`, and `QpiAIQuantumAuth` are re-exported from `qpiai-quantum`. Their circuit algebra, drawing, execution, Hamiltonian operations, and authentication API are documented by the [QpiAI Quantum SDK](https://docs.qcloud.qpiai.tech/) and its [source repository](https://github.com/qpiai/quantum-sdk). Use optimization `build_circuit` and `solve` for optimization workflows, and the QpiAI Quantum SDK for general circuit and QCloud operations.
+`Circuit`, `QubitHamiltonian`, and `QpiAIQuantumAuth` are re-exported from `qpiai-quantum`. Their circuit algebra, drawing, execution, Hamiltonian operations, and authentication API are documented by the [QpiAI Quantum SDK](https://github.com/qpiai/quantum-sdk). Use optimization `build_circuit` and `solve` for optimization workflows, and the QpiAI Quantum SDK for general circuit and QCloud operations.
 
-Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). The optimization workflow uses `QpiAIQuantumAuth.login(api_key=...)`, and optionally `QpiAIQuantumAuth.list_compute_resources(display=False)` for a read-only account snapshot. Resource discovery does not select or validate `QuantumRun.device_name`. `QubitHamiltonian` accepts terms of the form `[(operators, coefficient), ...]`, where `operators` is a sequence of `(qubit_index, "X" | "Y" | "Z")` pairs and an empty sequence represents identity. Optimization conversion preserves register and source metadata; do not discard it when isolated qubits or source coordinates matter.
+Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). Local and QCloud-simulator workflows use `QpiAIQuantumAuth.login(api_key=...)`, and optionally `QpiAIQuantumAuth.list_compute_resources(display=False)` for a read-only account snapshot. Resource discovery does not select `QuantumRun.device_name`. `QubitHamiltonian` accepts terms of the form `[(operators, coefficient), ...]`, where `operators` is a sequence of `(qubit_index, "X" | "Y" | "Z")` pairs and an empty sequence represents identity. Optimization conversion preserves register and source metadata; do not discard it when isolated qubits or source coordinates matter.

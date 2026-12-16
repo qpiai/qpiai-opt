@@ -124,15 +124,17 @@ def _names(value: Any, context: str, *, allow_empty: bool = False) -> list[str]:
 
 
 def _expression_to_ir(expression: Expression) -> dict[str, Any]:
+    constant, *remaining = expression._constant_contributions
     return {
-        "constant": _number(expression.constant),
+        "constant": _number(constant),
         "terms": [
             {
-                "coefficient": _number(term.coefficient),
+                "coefficient": _number(coefficient),
                 "variables": [variable.name for variable in term.variables],
             }
             for term in expression.terms
-        ],
+            for coefficient in term._coefficient_contributions
+        ] + [{"coefficient": _number(value), "variables": []} for value in remaining],
     }
 
 

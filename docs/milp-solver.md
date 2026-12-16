@@ -114,6 +114,18 @@ basis_start = WarmStart(
 
 Allowed status strings are `lower`, `basic`, `upper`, `zero`, and `nonbasic`; input is normalized to lowercase. Providing only one basis array is invalid. A `WarmStart` with neither values nor a complete basis is also invalid.
 
+## Hardware and tier
+
+Pass `hardware` (`"auto"`, `"cpu"`, or `"gpu"`) or `tier` (`"auto"` or a tier name such as `"T1"`) to restrict where the platform runs the job, on the solver as a default or on one `solve()` or `submit()` call, where the call's value takes precedence. Omitted, the platform routes the job itself.
+
+```python
+solver = MILPSolver(client=client, hardware="gpu")
+result = solver.solve("model.lp", tier="T2")
+print(result.hardware, result.tier, result.hardware_label, result.allocation, result.credits_used)
+```
+
+The SDK checks the platform's 250 MiB upload limit before parsing a file for submission. For `.lp.gz` and `.mps.gz`, this check uses the compressed size. The platform separately decides whether the account can use the requested hardware or tier and whether the problem fits the tier's capacity. Admission rejections raise `APIError`. Results, status objects, and submission responses report the recorded `hardware`, `tier`, `hardware_label`, and `allocation`. Results and completed status objects also report `credits_used`. See [platform hardware and tier](local-solving.md#platform-hardware-and-tier).
+
 ## Blocking solve
 
 Blocking solves read the current job state, then wait through Server-Sent Events (SSE) by default. If the stream cannot complete monitoring, the waiter falls back to polling; `poll_interval` controls that fallback interval in seconds.
@@ -168,6 +180,7 @@ submission = solver.submit(
 | `message` | Platform acknowledgement. |
 | `problem_id` | Created platform problem identifier. |
 | `storage_id` | Uploaded model-file identifier. |
+| `hardware`, `tier`, `hardware_label`, `allocation` | Routing that the platform recorded at submission, each `None` when not reported. |
 
 It does not wait for execution. Its `timeout` is the per-request timeout used during the submission sequence.
 
@@ -188,7 +201,7 @@ result = solver.get_result(submission.job_id, timeout=60)
 solution = solver.get_solution(result=result)
 ```
 
-`get_result()` raises `RuntimeError` unless the job is completed. `get_solution(job_id=...)` retrieves a result first; pass an existing `result=...` to avoid another request. If a valid result has no incumbent, `get_solution()` returns `None`.
+`get_result()` requires a completed job: a pending or running job raises `RuntimeError`, and a failed or cancelled one raises `JobFailedError` or `JobCancelledError`. `get_solution(job_id=...)` retrieves a result first; pass an existing `result=...` to avoid another request. If a valid result has no incumbent, `get_solution()` returns `None`.
 
 The solver retains the submitted file's problem class and objective sense for later calls made through the same solver instance. When retrieving a job from a new instance or process, supply the original file explicitly:
 
@@ -200,7 +213,7 @@ result = MILPSolver(client=client).get_result(
 )
 ```
 
-`get_status(..., model_path="production.lp")` provides the same restoration. The automation API accepts the equivalent `result(client, job_id, problem="production.lp")` form. If neither the current solver instance nor the retrieval call has the source file and the platform response omits this metadata, `sense` can be `None`. `result.info().source_objective` is then also `None`; the SDK does not label a value as source-coordinate data without the source objective direction.
+The SDK downloads the model registered for the job and compares its objective, variable domains, row bounds, and coefficients with the supplied file. A difference raises `ValueError`, and a registered model that is unavailable raises `APIError`. `get_status(..., model_path="production.lp")` provides the same restoration. The automation API accepts the equivalent `result(client, job_id, problem="production.lp")` form. If neither the current solver instance nor the retrieval call has the source file and the platform response omits this metadata, `sense` can be `None`. `result.info().source_objective` is then also `None`; the SDK does not label a value as source-coordinate data without the source objective direction.
 
 ## Result interpretation
 
@@ -216,11 +229,11 @@ result = MILPSolver(client=client).get_result(
 | `problem_class` | `"LP" \| "MILP"` | Identified mathematical class. |
 | `execution_mode` | `"local" \| "platform"` | Execution location. |
 | `sense` | `"MIN" \| "MAX" \| None` | `"MIN"` means the source objective is minimized; `"MAX"` means it is maximized. File-based solve and source-aware retrieval preserve it; otherwise it is `None`. |
-| `compute_time_s`, `solver_time_s` | `float \| None` | Compute and algorithm durations in seconds, or `None` when unavailable. |
+| `compute_time_s`, `solver_time_s` | `float \| None` | Compute and algorithm durations in seconds, or `None` when unavailable. A platform record that reports only `time` supplies `compute_time_s`. |
 | `compute_time_ms`, `compute_time_us`, `solver_time_ms`, `solver_time_us` | `float \| None` | Runtime in milliseconds and microseconds; omitted from default serialization. |
-| `num_nodes` | `int \| None` | Non-negative branch-and-bound node count, or `None` when the backend reports `-1` as unavailable. |
-| `best_bound` | `float \| None` | Finite best bound in source sense and offset coordinates, when reported. With an LP source file and returned `status="optimal"`, the adapter uses the incumbent objective as its bound. Without source metadata, an `optimal` result with a nonzero incumbent, unavailable MIP nodes, zero backend bound, and no gap treats that bound as unavailable. |
-| `optimality_gap` | `float \| None` | Source-coordinate relative gap, or `None` when undefined/unavailable. |
+| `num_nodes` | `int \| None` | Non-negative branch-and-bound node count, or `None` when the platform reports `-1` for an unavailable count. |
+| `best_bound` | `float \| None` | Finite best bound in source sense and offset coordinates, when reported. For an optimal LP it equals `objective`; a reported bound that contradicts the objective raises `ValueError`. |
+| `optimality_gap` | `float \| None` | Source-coordinate relative gap `abs(objective-best_bound)/abs(objective)`, zero when the two match, or `None` when undefined/unavailable. Local and platform results compute it from the reported objective and bound; the solver's own gap refers to its internal objective, which rounds differently. |
 | `iteration_count` | `int` | Non-negative LP iteration count. |
 | `error_message` | `str \| None` | Solver diagnostic text. |
 | `solution` | `dict[str, float] \| None` | Finite variable values for a returned incumbent. |
@@ -239,6 +252,8 @@ Nested result records have these exact fields:
 | Solution-pool record | `objective: float`, `values: list[float]`; every number is finite. Values follow solver column order. |
 | IIS record | `row_indices: list[int]`, `row_names: list[str]`, `row_bounds: list[int]`, plus the corresponding `col_indices`, `col_names`, and `col_bounds`; index/name/bound arrays have equal lengths within each axis and indices are non-negative. |
 | Ranging record | `variables: dict[str, dict[str, float \| "+Inf" \| "-Inf" \| None]]`, `constraints: dict[str, dict[str, float \| "+Inf" \| "-Inf" \| None]]`; outer keys are model names. Variable measures include `cost_down`, `cost_up`, `bound_down`, and `bound_up`; constraint measures include `bound_down` and `bound_up`. Endpoints use finite numbers, the `"+Inf"`/`"-Inf"` sentinels, or `None`. |
+
+When the source file or model is available, the SDK checks every solution-pool vector and objective against it and raises `ValueError` if they disagree. Retrieve the job without `model_path` or `problem` from a new solver instance to read the recorded pool without this check.
 
 A completed transport job is not necessarily a mathematically optimal model. Always inspect `model_status`, then test whether `solution` and `objective` are present before using them. Infeasible, unbounded, limited, and solver-error outcomes can legitimately omit an incumbent.
 
@@ -282,19 +297,20 @@ pinned_submission = solver.submit(
 )
 ```
 
-Pass the same value to `MILPSolver(..., compute_resource_id=resource.id)` to make it the default for that solver instance. Per-call `experiment_id` and exact `experiment_name` override solver/client defaults. If neither an experiment ID nor an explicit name is configured, the client resolves `Default Experiment`.
+Pass the same value to `MILPSolver(..., compute_resource_id=resource.id)` to make it the default for that solver instance. Per-call `experiment_id` and exact `experiment_name` override solver/client defaults. If neither an experiment ID nor an explicit name is configured, the client resolves `Default Experiment`. A named experiment must already exist in the organization; create one with [`Client.create_experiment()`](api-solvers.md#method-create_experiment).
 
-## Failure and cleanup behavior
+## Failure and cleanup behaviour
 
 Local failures occur before chargeable submission where possible:
 
 - a missing model path raises `FileNotFoundError`;
-- an unsupported suffix raises `ValueError`;
+- an unsupported suffix or a file above the 250 MiB upload limit raises `ValueError`;
+- an LP file whose objective repeats a variable raises `ValueError`; combine the repeated terms first;
 - wrong configuration or warm-start object types raise `TypeError`;
 - invalid Pydantic field values raise `pydantic.ValidationError`;
 - invalid identifiers and timeouts raise `ValueError`.
 
-Authentication, API, transport, job failure, cancellation, and wait-timeout behavior is shared with the other solver adapters.
+Authentication, API, transport, job failure, cancellation, and wait-timeout behaviour is shared with the other solver adapters.
 
 If problem creation receives a definitive non-transient 4xx rejection, the SDK attempts to delete its uploaded storage object. If job submission receives such a rejection, it attempts to delete the created problem and then the storage object. Cleanup failures are attached to the original exception as notes.
 

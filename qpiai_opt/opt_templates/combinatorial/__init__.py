@@ -1,0 +1,1 @@
+"""Canonical combinatorial optimization templates."""

@@ -13,6 +13,8 @@ solve(
 ) -> SolveResult
 ```
 
+In the examples on this page, `problem` is any input from the table below, `client` is a `Client` created with an Opt API key, and `result` is the value returned by `solve()`.
+
 ## Accepted problem inputs
 
 | Input | Detected class | Requirements |
@@ -22,20 +24,41 @@ solve(
 | `HUBOProblem` | `HUBO` | tuple-key polynomial with finite coefficients; empty and constant polynomials are accepted locally |
 | `IsingProblem` | `ISING` | indexed linear/quadratic fields and finite offset |
 | `.lp`, `.mps`, `.lp.gz`, `.mps.gz` path | `LP` or `MILP` | existing readable file; file integrality determines the class; Unicode paths are accepted |
-| linear dictionary | `LP` or `MILP` | either the `to_lp_matrix()` keys or `c`, `A`, `b_l`, `b_u`; optional bounds, integrality, names, sense, offset |
+| linear dictionary | `LP` or `MILP` | coefficient arrays and bounds under the [linear dictionary fields](#linear-dictionary-fields) |
 | `{(i, j): coefficient}` | `QUBO` | tuple keys of degree two; interpreted as upper/direct polynomial coefficients |
 | `{term_tuple: coefficient}` | `HUBO` | at least one term with degree above two |
 | marked dictionary | declared class | `problem_type` or `method` equal to `LP`, `MILP`, `MIP`, `QUBO`, `HUBO`, or `ISING` |
 
-An empty raw QUBO dictionary cannot imply a variable count. Use `QUBOProblem(num_variables=..., qubo_dict={})` instead. Ambiguous or unsupported objects raise `TypeError`; malformed recognized inputs raise `ValueError`, a modeller exception, or `pydantic.ValidationError`.
+An empty raw QUBO dictionary cannot imply a variable count. Use `QUBOProblem(num_variables=..., qubo_dict={})` instead. Unsupported objects raise `TypeError`. A tuple-key dictionary of degree two or less that is not entirely index pairs is ambiguous and raises `ValueError`; malformed recognized inputs raise `ValueError`, a modeller exception, or `pydantic.ValidationError`.
 
-Linear and Ising dictionaries reject unknown fields. Linear arrays require actual finite numeric values rather than booleans or numeric strings; integrality codes are the integers `0`, `1`, `2`, or `3`. If both `problem_type` and `method` are present they must agree, and an LP/MILP marker must agree with the supplied integrality vector. `inspect()` and `solve()` apply the same structural checks.
+Linear and Ising dictionaries reject unknown fields. If both `problem_type` and `method` are present they must agree, and an LP/MILP marker must agree with the supplied integrality vector. `inspect()` and `solve()` apply the same structural checks.
+
+### Linear dictionary fields
+
+A linear dictionary describes `row_lower <= constraint_matrix @ x <= row_upper` with `n` variables and `m` rows. The four required fields have a long and a short spelling; use one spelling throughout. The optional fields have the same names in both.
+
+| Field | Short form | Default | Contract |
+| --- | --- | --- | --- |
+| `objective` | `c` | required | `n` finite numbers. |
+| `constraint_matrix` | `A` | required | Finite `m`-by-`n` matrix: nested lists, a NumPy array, or a SciPy sparse matrix. |
+| `row_lower`, `row_upper` | `b_l`, `b_u` | required | `m` numbers each. `-inf` removes a lower bound and `inf` removes an upper bound. |
+| `lower_bounds` | same | zeros | `n` variable lower bounds; `-inf` is allowed. |
+| `upper_bounds` | same | `inf` | `n` variable upper bounds; `inf` is allowed. |
+| `integrality` | same | zeros | `n` codes: `0` continuous, `1` integer, `2` semi-continuous, `3` semi-integer. All zeros define an LP, and any other code a MILP. |
+| `variable_names` | same | `x[0]`, `x[1]`, ... | `n` unique nonempty strings. |
+| `sense` | same | `"min"` | `"min"` or `"max"`, case ignored. |
+| `objective_offset` | same | `0.0` | Finite objective constant. |
+| `problem_type`, `method` | same | derived | `"LP"`, `"MILP"`, or `"MIP"`, in agreement with `integrality`. |
+
+Booleans, numeric strings, NaN, a lower bound above its upper bound, and infinity in the opposite direction raise `ValueError`.
+
+The long form also accepts the remaining fields that [`to_lp_matrix()`](milp-modeller.md#matrix-representation) returns.
 
 Duplicate coordinates in a supplied SciPy sparse constraint matrix represent one mathematical coefficient and are combined independently of storage order. Malformed or non-finite aggregates are rejected before solver execution.
 
 ## Modes
 
-| `mode` | Additional arguments | Payment behavior |
+| `mode` | Additional arguments | Payment behaviour |
 |---|---|---|
 | `"local"` | `client=Client(...)` | free local computation; online Opt authentication only |
 | `"platform"` | `client=Client(...)` | explicitly creates platform work and can consume credits |
@@ -49,6 +72,18 @@ Registration and local solving are free. Register for an Opt key at [QpiAI Opt](
 Direct provider use follows the same rule: `LocalProvider(client=client).solve(problem, problem_class="QUBO")`. Installing without a compatible runtime does not enable a Python fallback; local execution raises an installation error. Modelling, classification, inspection, validation, conversion, and mathematical result checks do not authenticate.
 
 Platform accepts a `Model` or LP/MPS path for `LP`/`MILP`; its API does not accept the local matrix dictionary. Attempting that combination raises `CapabilityError` with `reason` and `compatible_alternatives`.
+
+### Platform hardware and tier
+
+With `mode="platform"`, `hardware` and `tier` restrict where the platform runs a classical job; `submit()` accepts them too. Omitted, or `"auto"`, the platform routes the job itself.
+
+```python
+result = solve(problem, mode="platform", client=client, hardware="gpu")
+result = solve(problem, mode="platform", client=client, tier="T2")
+print(result.hardware, result.tier, result.hardware_label, result.credits_used)
+```
+
+`hardware` is `"auto"`, `"cpu"`, or `"gpu"`, and `tier` is `"auto"` or a tier name such as `"T1"`; neither is case-sensitive. A tier runs on one kind of hardware, so a `hardware` that does not match the requested tier is rejected. The platform decides whether the account's plan includes the hardware or tier and whether the problem fits the tier's capacity, and raises its rejection as `APIError`; the SDK never moves the job to another tier. Both options require `mode="platform"`, because local and `auto` solving never choose platform hardware. `hardware="qpu"` belongs to [gate-based QPU execution](quantum-optimization.md#qpu-execution-on-qpiai-opt) and needs an `algorithm=`.
 
 ## Local solver
 
@@ -65,7 +100,7 @@ Local QUBO, HUBO, and Ising solving uses:
 1. direct exhaustive evaluation when the polynomial has at most 20 active variables and at most 2,000,000 estimated evaluation operations;
 2. native simulated annealing above that cutoff.
 
-The exhaustive method evaluates binary assignments for QUBO/HUBO and spin assignments in `{-1, +1}` for Ising.
+The exhaustive method evaluates binary assignments for QUBO/HUBO and spin assignments in `{-1, +1}` for Ising. The search omits the constant objective term and restores it when reporting the result. When a sum of the stored coefficients can lose precision in binary64, the SDK compares exhaustive candidates using exact integer arithmetic on a common binary scale. For LP and MILP, the local solver rescales small objective coefficients and can remove large constant terms during solving. The reported objective, bound, and applicable dual values use the original units.
 
 The annealer flips binary values for QUBO/HUBO and spin values for Ising. It evaluates HUBO terms at their original degree. The SDK recomputes the returned source objective from the original coefficients and assignment. For a MAX QUBO or HUBO, the search objective is sign-normalized and the result is restored to the source sense.
 
@@ -78,14 +113,14 @@ LP/MILP retains the linear solver's status and optimality-gap fields. Completed 
 | Option | Classes | Default | Validation | Effect |
 |---|---|---:|---|---|
 | `time_limit` | LP/MILP | `60.0` | Positive finite non-Boolean number | Wall-clock solve limit in seconds |
-| `mip_rel_gap` | MILP | `1e-4` | Non-negative finite non-Boolean number | Stop when the relative objective gap reaches this value |
+| `mip_rel_gap` | MILP | `1e-4` | Non-negative finite non-Boolean number | Stop at the requested relative gap in the original objective units, or at the time or node limit |
 | `node_limit` | MILP | unset | Positive non-Boolean integer | Maximum branch-and-bound nodes |
 | `time_limit` | QP | `60.0` | Positive finite non-Boolean number | Wall-clock solve limit in seconds |
 | `num_reads` | QUBO/HUBO/Ising | `8` | Positive non-Boolean integer; class limit below | Independent annealing runs |
 | `num_sweeps` | QUBO/HUBO/Ising | `500` | Positive non-Boolean integer; class limit below | Annealing sweeps per run |
 | `seed` | QUBO/HUBO/Ising | `0` | Integer from `0` through `2**32 - 1`; Booleans rejected | Random seed |
 
-Options for the wrong class raise `ValueError`; they are not ignored. The exact polynomial strategy is selected deterministically from model work, so annealing controls affect solving only above the exact cutoff. Reads, sweeps, term count, and interaction degree jointly bound sampled local work. A time-limited LP/MILP run returns `status="feasible"` when it has an incumbent, otherwise `status="limit_reached"`.
+`solve()` also accepts an integral float, such as `1e3`, for `node_limit`, `num_reads`, `num_sweeps`, and `seed`. Options for the wrong class raise `ValueError`; they are not ignored. The exact polynomial strategy is selected deterministically from model work, so annealing controls affect solving only above the exact cutoff. Reads, sweeps, term count, and interaction degree jointly bound sampled local work. A time-limited LP/MILP run returns `status="feasible"` when it has an incumbent, otherwise `status="limit_reached"`.
 
 A `HUBOProblem` may store `num_reads`, `num_sweeps`, and `seed` in `solver_config`; local solving uses them when the corresponding call argument is omitted. Other HUBO configuration keys are platform-only and local solving or inspection rejects them. Exhaustive enumeration does not use annealing settings and reports an empty settings dictionary through `result.info()`.
 
@@ -115,7 +150,7 @@ num_reads * (
 
 This mirrors the native solver's initial energy calculation and incident-term work for each sweep. A dense model can therefore exceed the work limit even when its variable and term counts are individually accepted. Reduce `num_reads` or `num_sweeps`, reduce the interaction structure, or choose an external or platform solver.
 
-For polynomial inputs, `inspect()` reports:
+For polynomial inputs, `inspect()` reports the [metric](api-solvers.md#inspection-metrics):
 
 ```text
 exact_enumeration_work = 2**active_variables * (
@@ -123,7 +158,7 @@ exact_enumeration_work = 2**active_variables * (
 )
 ```
 
-An active variable appears in at least one nonzero term. Isolated variables do not multiply exact-search or annealing work; local results assign them deterministically to `0` for binary models or `-1` for Ising models. The exact strategy requires both `active_variables <= 20` and `exact_enumeration_work <= 2_000_000`; crossing either threshold selects native annealing and is not a local-limit failure. Call `inspect(problem)` to obtain validated structural and work metrics. Provider limits are available separately through `LOCAL_LIMITS`; exceeding them during a local solve raises `LocalLimitExceeded`.
+Both work estimates saturate at `2**53`, the largest integer every JSON reader holds exactly and far above every local limit. An active variable appears in at least one nonzero term. Isolated variables do not multiply exact-search or annealing work; local results assign them deterministically to `0` for binary models or `-1` for Ising models. The exact strategy requires both `active_variables <= 20` and `exact_enumeration_work <= 2_000_000`; crossing either threshold selects native annealing and is not a local-limit failure. Call `inspect(problem)` to obtain validated structural and work metrics. Provider limits are available separately through `LOCAL_LIMITS`; exceeding them during a local solve raises `LocalLimitExceeded`.
 
 ## Resource planning
 
@@ -154,7 +189,7 @@ A positive-size QUBO whose coefficients all normalize to zero is valid and solve
 
 ## Completed result contract
 
-Every completed result starts with `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, and `compute_time_s`. Local identifiers are `None`. `solver_time_s` measures the algorithm call; `compute_time_s` includes preparation and result processing. Platform optimization results use the service-reported durations; unavailable measurements remain `None`. Use `runtime("ms", kind="compute")` or `runtime("us", kind="solver")` and the corresponding `compute_time_ms`/`compute_time_us` or `solver_time_ms`/`solver_time_us` properties for other units. The typed `solve_info` field preserves execution details in ordinary Python and JSON dumps; `info()` returns the same interpretation.
+Every completed result starts with `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, and `compute_time_s`. Local identifiers are `None`. `solver_time_s` measures the algorithm call; `compute_time_s` includes preparation and result processing. Platform optimization results use the service-reported durations; unavailable measurements remain `None`. Platform results also report where the job ran, as the platform recorded it: `hardware` (`"cpu"`, `"gpu"`, or `"qpu"`), `tier`, `hardware_label` (such as `"GPU, Tesla T4 16 GB"`), `allocation` (shared or dedicated), and `credits_used`, the credits charged for the completed job. Local results leave all five `None`, and so does a platform record that lacks them. Use `runtime("ms", kind="compute")` or `runtime("us", kind="solver")` and the corresponding `compute_time_ms`/`compute_time_us` or `solver_time_ms`/`solver_time_us` properties for other units. The typed `solve_info` field preserves execution details in ordinary Python and JSON dumps; `info()` returns the same interpretation.
 
 ```python
 import os
@@ -200,7 +235,7 @@ restored = type(result).model_validate(record)
 restored_info = restored.info()
 ```
 
-Serialize `solve_info` with the result to retain method settings. See [result deserialization](../automation.md#blocking-solve) for result consumers.
+Serialize `solve_info` with the result to retain method settings. The same class restores a result in another process.
 
 | Field | Meaning |
 | --- | --- |
@@ -231,7 +266,7 @@ The provider and method identify the execution path. The `solver` field is runti
 | Platform HUBO | `qpiai-opt-platform` | `HUBO` |
 | Platform Ising | `qpiai-opt-platform` | `QUBO`, because platform execution uses the explicit Ising-to-QUBO conversion |
 
-Local annealing settings contain `num_reads`, `num_sweeps`, and `seed`; exact enumeration reports `{}` because those controls were not used. Platform MILP settings contain the submitted `MILPSolverConfig`, including SDK defaults, when the solver instance retained the request or the backend returned a scalar configuration. Platform HUBO settings contain the validated public configuration when the source problem is available. Platform QUBO and Ising settings are always `{}` because that platform configuration is not public.
+Local annealing settings contain `num_reads`, `num_sweeps`, and `seed`; exact enumeration reports `{}` because those controls were not used. Platform MILP settings contain the submitted `MILPSolverConfig`, including SDK defaults, when the solver instance retained the request or the platform returned a scalar configuration. Platform HUBO settings contain the validated public configuration when the source problem is available. Platform QUBO and Ising settings are always `{}`.
 
 For local polynomial solving, exhaustive enumeration proves the optimum of the native polynomial. If a decoded candidate violates the source model, `has_usable_solution` and `solution_feasible` are false and its guarantee is `none`. Source-feasible simulated-annealing and platform polynomial candidates use `best_found`, without an optimality proof.
 
@@ -258,8 +293,18 @@ For local polynomial solving, exhaustive enumeration proves the optimum of the n
     "guarantee": "global_optimum",
     "source_objective": -2.0,
     "transformed": false,
-    "settings": {}
+    "settings": {},
+    "hardware": null,
+    "tier": null,
+    "hardware_label": null,
+    "allocation": null,
+    "credits_used": null
   },
+  "hardware": null,
+  "tier": null,
+  "hardware_label": null,
+  "allocation": null,
+  "credits_used": null,
   "num_nodes": 2,
   "objective": -2.0,
   "variable_assignment": {
@@ -298,8 +343,18 @@ For local polynomial solving, exhaustive enumeration proves the optimum of the n
     "guarantee": "global_optimum",
     "source_objective": -3.0,
     "transformed": false,
-    "settings": {}
+    "settings": {},
+    "hardware": null,
+    "tier": null,
+    "hardware_label": null,
+    "allocation": null,
+    "credits_used": null
   },
+  "hardware": null,
+  "tier": null,
+  "hardware_label": null,
+  "allocation": null,
+  "credits_used": null,
   "num_variables": 3,
   "objective": -3.0,
   "variable_assignment": {
@@ -340,8 +395,18 @@ For local polynomial solving, exhaustive enumeration proves the optimum of the n
     "guarantee": "global_optimum",
     "source_objective": -2.0,
     "transformed": false,
-    "settings": {}
+    "settings": {},
+    "hardware": null,
+    "tier": null,
+    "hardware_label": null,
+    "allocation": null,
+    "credits_used": null
   },
+  "hardware": null,
+  "tier": null,
+  "hardware_label": null,
+  "allocation": null,
+  "credits_used": null,
   "num_variables": 2,
   "objective": -2.0,
   "variable_assignment": {

@@ -191,7 +191,7 @@ qubo_convert = hubo_to_qubo(
 
 The conversion introduces reusable auxiliary product variables. Each product receives a Rosenberg penalty that is zero exactly when the auxiliary equals the product.
 
-The automatic `strength` is above the complete transformed objective range. Supplying a smaller value raises `ModelCompilationError`; the converter does not return a silently non-exact reduction.
+The automatic `strength` exceeds the sum of the absolute coefficients of all terms above degree two. Supplying a smaller value raises `ModelCompilationError`; the converter does not return a silently non-exact reduction.
 
 Conversion fields:
 
@@ -248,7 +248,7 @@ The solver-facing `HUBOProblem` is narrower: labels must be non-empty strings. T
 
 Lower-level modelling and conversion functions may still accept other hashable labels. Convert them to distinct strings before constructing a `HUBOProblem` or crossing a JSON boundary.
 
-## Failure behavior
+## Failure behaviour
 
 HUBO modelling and reduction reject:
 

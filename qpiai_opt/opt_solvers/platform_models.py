@@ -96,6 +96,8 @@ class JobStatus(str, Enum):
 
     @classmethod
     def normalize(cls, value: Any) -> "JobStatus":
+        if isinstance(value, cls):
+            return value
         status = str(value or "").strip().lower().replace("_", "")
         if status in {"pending", "queued", "scheduled"}:
             return cls.PENDING
@@ -159,6 +161,12 @@ class Job(PlatformModel):
     cancellation_reason: Optional[str] = None
     credits_used: Optional[int] = None
     credits_reserved: Optional[int] = None
+    compute_resource_id: Optional[str] = None
+    hardware: Optional[str] = None
+    solver_tier: Optional[str] = None
+    hardware_label: Optional[str] = None
+    execution_mode: Optional[str] = None
+    qos_job_ids: List[str] = Field(default_factory=list)
 
     @field_validator("id", "status", mode="before")
     @classmethod
@@ -179,6 +187,27 @@ class Job(PlatformModel):
         if info.field_name == "server_response_id" and isinstance(value, str) and not value.strip():
             return None
         return cls.non_empty_string(value, info.field_name)
+
+    @field_validator(
+        "compute_resource_id",
+        "hardware",
+        "solver_tier",
+        "hardware_label",
+        "execution_mode",
+        mode="before",
+    )
+    @classmethod
+    def validate_routing_text(cls, value, info):
+        return cls.optional_non_empty_string(value, info.field_name)
+
+    @field_validator("qos_job_ids", mode="before")
+    @classmethod
+    def validate_qos_job_ids(cls, value):
+        if value is None:
+            return []
+        if not isinstance(value, list):
+            raise ValueError("qos_job_ids must be a list")
+        return [cls.non_empty_string(item, "qos_job_ids item") for item in value]
 
     @field_validator("compute_time_s", "solver_time_s", mode="before")
     @classmethod
@@ -451,6 +480,16 @@ class ComputeResource(PlatformModel):
         if value is None:
             return value
         return cls.finite_non_negative(value, "usage_rate")
+
+    @property
+    def credits_per_second(self) -> Optional[float]:
+        """This resource's ``usage_rate`` in credits per billed second of job execution time.
+
+        QPU jobs bill at this rate. A classical job bills at its solver tier's own rate when the
+        platform sets one for that tier, and at this rate otherwise.
+        """
+
+        return self.usage_rate
 
 
 class SSEEvent(PlatformModel):

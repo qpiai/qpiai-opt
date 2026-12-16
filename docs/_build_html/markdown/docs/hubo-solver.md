@@ -34,6 +34,8 @@ Polynomial rules:
 
 Local execution supports zero and constant polynomials and isolated variables. The platform HUBO service requires a nonempty polynomial with an active term and every declared variable present in it; unsupported platform inputs are rejected before submission.
 
+The SDK uploads the polynomial in batches, so a large problem does not need a second copy in memory. Platform storage and solver limits still apply to the whole polynomial.
+
 Thus:
 
 ```python
@@ -137,6 +139,18 @@ Numeric settings reject Boolean values. Unknown keys raise before problem creati
 
 For `qpiai_opt.opt_solvers.solve(problem, mode="local", client=client)`, the native local solver uses stored `num_reads`, `num_sweeps`, and `seed`; direct call values override them. The remaining settings in the table are platform-only and a local solve or inspection rejects them instead of ignoring them. Small local problems use exhaustive enumeration, so annealing settings do not affect that solve and are omitted from `result.info().settings`.
 
+## Hardware and tier
+
+Pass `hardware` (`"auto"`, `"cpu"`, or `"gpu"`) or `tier` (`"auto"` or a tier name such as `"T1"`) to restrict where the platform runs the job, on the solver as a default or on one `solve()` or `submit()` call, where the call's value takes precedence. Omitted, the platform routes the job itself.
+
+```python
+solver = HUBOSolver(client=client, hardware="gpu")
+result = solver.solve(problem, tier="T2")
+print(result.hardware, result.tier, result.hardware_label, result.allocation, result.credits_used)
+```
+
+The platform decides whether the account's plan includes the hardware or tier and whether the problem fits the tier's capacity, and raises its rejection as `APIError`; the SDK never retries on another tier. Results, status objects, and submission responses report the `hardware`, `tier`, `hardware_label`, and `allocation` the platform recorded; results and completed status objects also report `credits_used`. See [platform hardware and tier](local-solving.md#platform-hardware-and-tier).
+
 ## Blocking solve
 
 Blocking solves read the current job state, then wait through Server-Sent Events (SSE) by default. If the stream cannot complete monitoring, the waiter falls back to polling; `poll_interval` controls that fallback interval in seconds.
@@ -194,7 +208,7 @@ result = solver.get_result(
 solution = solver.get_solution(result=result)
 ```
 
-`get_result()` requires a completed job and otherwise raises `RuntimeError`. `get_solution(job_id=...)` performs retrieval; pass `result=...` to avoid another request.
+`get_result()` requires a completed job: a pending or running job raises `RuntimeError`, and a failed or cancelled one raises `JobFailedError` or `JobCancelledError`. `get_solution(job_id=...)` performs retrieval; pass `result=...` to avoid another request.
 
 ## Label serialization
 
@@ -203,6 +217,8 @@ Labels may be nonempty single-line strings, including punctuation and Unicode, b
 ```python
 result = solver.get_result(submission.job_id, problem=problem)
 ```
+
+The SDK compares the supplied coefficients, sense, and variable count with the problem registered for the job. A difference raises `ValueError`, and a registered problem that is unavailable raises `APIError`.
 
 Without the source problem, the result retains the labels supplied by the platform and cannot reconstruct information that was not returned.
 
@@ -265,9 +281,9 @@ pinned_submission = solver.submit(
 )
 ```
 
-Pass the same value to `HUBOSolver(..., compute_resource_id=resource.id)` to make it the default for that solver instance. Per-call `experiment_id` and exact `experiment_name` override solver/client defaults. If no experiment is configured, the client uses `Default Experiment`.
+Pass the same value to `HUBOSolver(..., compute_resource_id=resource.id)` to make it the default for that solver instance. Per-call `experiment_id` and exact `experiment_name` override solver/client defaults. If no experiment is configured, the client uses `Default Experiment`. A named experiment must already exist in the organization; create one with [`Client.create_experiment()`](api-solvers.md#method-create_experiment).
 
-## Failure and cleanup behavior
+## Failure and cleanup behaviour
 
 All problem and solver configuration validation occurs locally.
 

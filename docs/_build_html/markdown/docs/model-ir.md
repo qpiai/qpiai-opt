@@ -3,9 +3,16 @@
 The QpiAI Opt intermediate representation (IR) is a versioned JSON format for persistence, reproducibility, automation, and SDK adapters. It complements LP/MPS files and native QUBO/HUBO/Ising representations.
 
 ```python
-from qpiai_opt.opt_modeller import dump, dumps, load, loads, to_ir, from_ir
+from qpiai_opt.opt_modeller import Binary, Model, dump, dumps, from_ir, load, loads, to_ir
+
+x, y = Binary("x"), Binary("y")
+model = Model("selection")
+model.maximize(6 * x + 4 * y)
+model.add_constraint(x + y <= 1, label="capacity")
 
 document = to_ir(model)  # dict
+clone = from_ir(document)
+
 payload = dumps(model, indent=2)
 clone = loads(payload)
 
@@ -15,7 +22,7 @@ clone = load("model.qpiai.json")
 
 ## Public functions
 
-| Function | Input | Return | Failure behavior |
+| Function | Input | Return | Failure behaviour |
 |---|---|---|---|
 | `to_ir(value)` | `Model`, `QUBOProblem`, `HUBOProblem`, `IsingProblem`, `MILPProblem`, `QubitHamiltonian` | canonical `dict` | `TypeError` for other objects |
 | `from_ir(document)` | mapping | reconstructed native object | `TypeError` for non-mapping; `ValueError` for missing/unknown fields, version, references, duplicate terms, numbers, domains, or kinds; Pydantic validation for polynomial objects |

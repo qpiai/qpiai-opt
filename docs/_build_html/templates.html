@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Problem templates">
+<title>Problem templates | QpiAI Opt</title>
+<link rel="icon" href="assets/icon1.ico" sizes="any">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" type="text/markdown" href="markdown/docs/templates.md">
+<link rel="describedby" href="llms.txt" type="text/plain">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('qpiai-docs-theme')||'light'}catch(e){}</script>
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},options:{ignoreHtmlClass:'tex2jax_ignore',processHtmlClass:'arithmatex'}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>
+</head>
+<body data-page="templates">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button mobile-only" id="nav-toggle" aria-expanded="false" aria-label="Open navigation">☰</button>
+<a class="brand" href="index.html" aria-label="QpiAI Opt documentation home"><img class="brand-logo" src="assets/qpiai-opt.svg" alt="QpiAI Opt"></a>
+<nav class="top-links" aria-label="Primary"><a href="getting-started.html">Getting started</a><a href="public-api.html">API</a><a href="contributing.html">Contributing</a></nav>
+<div class="top-actions"><button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle color theme">◐</button><a class="icon-button" href="https://github.com/qpiai/qpiai-opt" aria-label="QpiAI Opt source repository" rel="noreferrer">↗</a></div>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="active" href="templates.html">Problem templates</a><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="" href="api-templates.html">Combinatorial template API reference</a><a class="" href="api-templates-industrial.html">Industrial template API reference</a><a class="" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
+<main class="main" id="content"><div class="breadcrumbs"><a href="index.html">Docs</a><span aria-hidden="true">&gt;</span><span>Modelling</span><span aria-hidden="true">&gt;</span><span>Problem templates</span></div><article class="doc-content"><h1 id="problem-templates">Problem templates</h1>
+<p><code>qpiai_opt.opt_templates</code> contains 57 classes for common optimization problems. Each class takes the data of its problem, builds the model, solves it, and returns the answer in the terms of the problem: a route, a schedule, or a set of selected items instead of a vector of variables. Use the <a href="modelling-workflows.html">modeller</a> for problems that no template covers.</p>
+<h2 id="solve-a-problem">Solve a problem</h2>
+<p>Three vehicles of capacity 10 deliver goods from node 0 to four customers:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">VehicleRouting</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"QPIAI_OPT_API_KEY"</span><span class="p">])</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">VehicleRouting</span><span class="p">(</span>
+    <span class="n">distances</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">8</span><span class="p">,</span> <span class="mi">7</span><span class="p">],</span>
+        <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span>
+        <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">9</span><span class="p">],</span>
+        <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
+        <span class="p">[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span>
+    <span class="p">],</span>
+    <span class="n">demands</span><span class="o">=</span><span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span>
+    <span class="n">capacities</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="k">if</span> <span class="n">solution</span><span class="o">.</span><span class="n">feasible</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 32.0</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">routes</span><span class="p">)</span>  <span class="c1"># [[4, 3], [1, 2], []]</span>
+</code></pre></div>
+<p>The constructor validates the data and raises <code>ValueError</code> or <code>TypeError</code> with the argument at fault. <code>solve()</code> runs on the local solver unless another mode is selected.</p>
+<h2 id="read-the-solution">Read the solution</h2>
+<p>Every solution has the same four members, and each template adds its own fields, such as <code>routes</code> above.</p>
+<table>
+<thead>
+<tr>
+<th>Member</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>objective</code></td>
+<td>Value of the problem's objective, such as distance, cost, or revenue. Constraint penalties are not included.</td>
+</tr>
+<tr>
+<td><code>feasible</code></td>
+<td><code>True</code> when the solution meets every requirement of the problem.</td>
+</tr>
+<tr>
+<td><code>violations</code></td>
+<td>One message for each unmet requirement.</td>
+</tr>
+<tr>
+<td><code>result</code></td>
+<td>Solver result from which the solution was decoded.</td>
+</tr>
+</tbody>
+</table>
+<p>Check <code>feasible</code> before using a solution from a QUBO, HUBO, or Ising formulation. These formulations express constraints as penalties, so a heuristic solver can return a sample that breaks one. An infeasible LP or MILP has no solution to decode, and <code>solve()</code> raises <code>RuntimeError</code>.</p>
+<p><code>solution.result.info()</code> states whether optimality was proven:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="n">info</span> <span class="o">=</span> <span class="n">solution</span><span class="o">.</span><span class="n">result</span><span class="o">.</span><span class="n">info</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">optimality_proven</span><span class="p">)</span>  <span class="c1"># True</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">guarantee</span><span class="p">)</span>  <span class="c1"># "global_optimum"</span>
+</code></pre></div>
+<p>The <a href="local-solving.html#common-solve-information">common solve information</a> table defines these fields.</p>
+<h2 id="choose-a-formulation">Choose a formulation</h2>
+<p><code>problem.formulations</code> lists the formulations of a template, default first. Select another by name:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="nb">print</span><span class="p">(</span><span class="n">problem</span><span class="o">.</span><span class="n">formulations</span><span class="p">)</span>  <span class="c1"># ("MILP", "QUBO", "ISING", "HUBO")</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">formulation</span><span class="o">=</span><span class="s2">"QUBO"</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">)</span>
+</code></pre></div>
+<p>The QUBO, HUBO, and Ising solvers are heuristic unless their result reports a proven optimum.</p>
+<table>
+<thead>
+<tr>
+<th>Formulation</th>
+<th>Use it for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>LP</code>, <code>MILP</code></td>
+<td>Proven optima and bounds. One of these is the default of every template except <code>MaxCut</code>.</td>
+</tr>
+<tr>
+<td><code>QUBO</code>, <code>ISING</code></td>
+<td>Annealing and gate-based algorithms.</td>
+</tr>
+<tr>
+<td><code>HUBO</code></td>
+<td>Annealing on the higher-order polynomial, without auxiliary variables where the template has a native HUBO form.</td>
+</tr>
+</tbody>
+</table>
+<p>All formulations of an instance have the same optimal objective value, except that the MILP formulations of <code>MinimumCostFlow</code> and <code>MulticommodityFlow</code> restrict flows to integers. Binary formulations usually need more variables than the MILP, since slack variables encode the inequalities. <code>problem.to_model("QUBO").summary()</code> shows the size before a solve. Some templates restrict a formulation to certain inputs, such as integer weights. The class section in the API reference states each restriction, and the constructor or <code>to_model()</code> raises <code>ValueError</code> when it applies.</p>
+<p><code>penalty</code> sets the weight of the constraint penalties. The default weight keeps every optimum feasible. A smaller weight can make the search easier for a heuristic solver, but the optimum of the penalized model may then be infeasible, which <code>violations</code> reports.</p>
+<h2 id="add-constraints">Add constraints</h2>
+<p><code>to_model()</code> returns an ordinary <a href="api-modeller.html#class-model"><code>Model</code></a>. Change it, solve it, and pass the result to <code>interpret()</code>:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">solve</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">Knapsack</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">Knapsack</span><span class="p">(</span><span class="n">values</span><span class="o">=</span><span class="p">[</span><span class="mi">60</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">120</span><span class="p">],</span> <span class="n">weights</span><span class="o">=</span><span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">20</span><span class="p">,</span> <span class="mi">30</span><span class="p">],</span> <span class="n">capacity</span><span class="o">=</span><span class="mi">50</span><span class="p">)</span>
+<span class="n">model</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">to_model</span><span class="p">()</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">model</span><span class="o">.</span><span class="n">summary</span><span class="p">())</span>  <span class="c1"># shows the variable names and constraints</span>
+
+<span class="n">item</span> <span class="o">=</span> <span class="p">{</span><span class="n">variable</span><span class="o">.</span><span class="n">name</span><span class="p">:</span> <span class="n">variable</span> <span class="k">for</span> <span class="n">variable</span> <span class="ow">in</span> <span class="n">model</span><span class="o">.</span><span class="n">variables</span><span class="p">()}</span>
+<span class="n">model</span><span class="o">.</span><span class="n">add_constraint</span><span class="p">(</span><span class="n">item</span><span class="p">[</span><span class="s2">"x[0]"</span><span class="p">]</span> <span class="o">+</span> <span class="n">item</span><span class="p">[</span><span class="s2">"x[1]"</span><span class="p">]</span> <span class="o">&lt;=</span> <span class="mi">1</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"one_of_the_first_two"</span><span class="p">)</span>
+
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">interpret</span><span class="p">(</span><span class="n">solve</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">quantities</span><span class="p">)</span>  <span class="c1"># [0, 1, 1]</span>
+</code></pre></div>
+<p><code>interpret()</code> checks the requirements of the template. It does not check constraints added to the model, which the solver enforces and <a href="api-modeller.html#method-constraint_violations"><code>model.constraint_violations()</code></a> evaluates.</p>
+<h2 id="run-on-qpiai-platform">Run on QpiAI Platform</h2>
+<p><code>mode="platform"</code> submits the model as a job, which can consume credits:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">mode</span><span class="o">=</span><span class="s2">"platform"</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">result</span><span class="o">.</span><span class="n">job_id</span><span class="p">)</span>
+</code></pre></div>
+<p>Options of the platform solver are passed by keyword, for example <code>hardware="gpu"</code>, <code>time_limit=600</code> for a MILP, or <code>max_evaluations=30000</code> for a QUBO. The <a href="api-templates.html#method-solve">template defaults</a> apply to the settings left out. See <a href="local-solving.html#modes">routing modes</a> for <code>"auto"</code> and the <a href="platform-client.html">platform client</a> for jobs and credits.</p>
+<h2 id="run-a-gate-based-algorithm">Run a gate-based algorithm</h2>
+<p>Pass <code>algorithm</code> to solve the QUBO or Ising formulation with a <a href="quantum-optimization.html">gate-based algorithm</a>:</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaxCut</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.quantum</span><span class="w"> </span><span class="kn">import</span> <span class="n">QAOA</span><span class="p">,</span> <span class="n">QpiAIQuantumAuth</span><span class="p">,</span> <span class="n">QuantumRun</span>
+
+<span class="n">QpiAIQuantumAuth</span><span class="o">.</span><span class="n">login</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"QPIAI_QCLOUD_API_KEY"</span><span class="p">])</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaxCut</span><span class="p">([(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">0</span><span class="p">)])</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">algorithm</span><span class="o">=</span><span class="n">QAOA</span><span class="p">(</span><span class="n">reps</span><span class="o">=</span><span class="mi">2</span><span class="p">),</span> <span class="n">execution</span><span class="o">=</span><span class="n">QuantumRun</span><span class="p">(</span><span class="n">shots</span><span class="o">=</span><span class="mi">1024</span><span class="p">,</span> <span class="n">seed</span><span class="o">=</span><span class="mi">7</span><span class="p">))</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">partition</span><span class="p">)</span>
+</code></pre></div>
+<p>This requires the <code>quantum</code> extra. Each binary variable takes one qubit, so check the number of variables with <code>problem.to_model("QUBO").summary()</code> first. If no sample satisfies the constraints, <code>solve()</code> raises <code>RuntimeError</code>.</p>
+<h2 id="catalogue">Catalogue</h2>
+<h3 id="combinatorial-and-network-problems">Combinatorial and network problems</h3>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Template</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Assignment</td>
+<td><a href="api-templates.html#class-linearassignment"><code>LinearAssignment</code></a></td>
+<td>Assign rows to columns at minimum total cost, using each row and each column at most once.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-generalizedassignment"><code>GeneralizedAssignment</code></a></td>
+<td>Assign every task to exactly one agent at minimum cost, within the capacity of each agent.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-quadraticassignment"><code>QuadraticAssignment</code></a></td>
+<td>Place facilities at distinct locations at minimum total flow multiplied by distance.</td>
+</tr>
+<tr>
+<td>Graph partitioning and colouring</td>
+<td><a href="api-templates.html#class-maxcut"><code>MaxCut</code></a></td>
+<td>Divide the nodes of a weighted graph into two sides so that the edges between them have maximum total weight.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-graphpartitioning"><code>GraphPartitioning</code></a></td>
+<td>Divide the nodes of a graph into balanced parts so that the edges between different parts have minimum total weight.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-numberpartitioning"><code>NumberPartitioning</code></a></td>
+<td>Divide numbers into groups whose sums are as equal as possible.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-graphcoloring"><code>GraphColoring</code></a></td>
+<td>Colour the nodes of a graph so that adjacent nodes have different colours.</td>
+</tr>
+<tr>
+<td>Knapsack and bin packing</td>
+<td><a href="api-templates.html#class-knapsack"><code>Knapsack</code></a></td>
+<td>Select items of maximum total value within capacity.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-multipleknapsack"><code>MultipleKnapsack</code></a></td>
+<td>Pack each item into at most one of several knapsacks so that the packed items have maximum total value.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-binpacking"><code>BinPacking</code></a></td>
+<td>Pack every item into bins at minimum total bin cost.</td>
+</tr>
+<tr>
+<td>Set selection</td>
+<td><a href="api-templates.html#class-setcover"><code>SetCover</code></a></td>
+<td>Choose subsets of minimum total cost that together contain every element.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-setpacking"><code>SetPacking</code></a></td>
+<td>Choose pairwise disjoint subsets of maximum total weight.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-setpartitioning"><code>SetPartitioning</code></a></td>
+<td>Choose subsets of minimum total cost that contain every element exactly once.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-maximumcoverage"><code>MaximumCoverage</code></a></td>
+<td>Choose subsets within a budget so that the elements they contain have maximum total weight.</td>
+</tr>
+<tr>
+<td>Vertex selection</td>
+<td><a href="api-templates.html#class-maximumindependentset"><code>MaximumIndependentSet</code></a></td>
+<td>Select nodes of maximum total weight, no two of them adjacent.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-maximumclique"><code>MaximumClique</code></a></td>
+<td>Select nodes of maximum total weight, every two of them adjacent.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-minimumvertexcover"><code>MinimumVertexCover</code></a></td>
+<td>Select nodes of minimum total weight so that every edge has at least one selected endpoint.</td>
+</tr>
+<tr>
+<td>Matching and satisfiability</td>
+<td><a href="api-templates.html#class-matching"><code>Matching</code></a></td>
+<td>Select edges of maximum total weight that share no node.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-hypergraphmatching"><code>HypergraphMatching</code></a></td>
+<td>Select hyperedges of maximum total weight that share no vertex.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-maxsat"><code>MaxSAT</code></a></td>
+<td>Satisfy every hard clause while the unsatisfied soft clauses have minimum total weight.</td>
+</tr>
+<tr>
+<td>Scheduling</td>
+<td><a href="api-templates.html#class-jobshop"><code>JobShop</code></a></td>
+<td>Schedule jobs on machines to minimize the makespan, which is the time at which the last operation ends.</td>
+</tr>
+<tr>
+<td>Routing</td>
+<td><a href="api-templates.html#class-travelingsalesman"><code>TravelingSalesman</code></a></td>
+<td>Find the shortest tour or path that visits every node, or one node of every cluster.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-vehiclerouting"><code>VehicleRouting</code></a></td>
+<td>Serve every customer exactly once with vehicles that start and end at their depots, at minimum travel and vehicle cost.</td>
+</tr>
+<tr>
+<td>Network flow and design</td>
+<td><a href="api-templates.html#class-minimumcostflow"><code>MinimumCostFlow</code></a></td>
+<td>Send flow from supply nodes to demand nodes through a directed network at minimum cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-multicommodityflow"><code>MulticommodityFlow</code></a></td>
+<td>Route several commodities through one directed network at minimum cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-minimumspanningtree"><code>MinimumSpanningTree</code></a></td>
+<td>Select edges of minimum total weight that connect all nodes without a cycle.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-steinertree"><code>SteinerTree</code></a></td>
+<td>Select edges of minimum total weight that connect the terminals.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-rectilinearsteinertree"><code>RectilinearSteinerTree</code></a></td>
+<td>Connect points in the plane with horizontal and vertical segments of minimum total length.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates.html#class-networkdesign"><code>NetworkDesign</code></a></td>
+<td>Choose the edges to build so that all demands can be routed and all connectivity requirements hold, at minimum construction and routing cost.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="industrial-problems">Industrial problems</h3>
+<table>
+<thead>
+<tr>
+<th>Area</th>
+<th>Template</th>
+<th>Purpose</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Logistics and supply chain</td>
+<td><a href="api-templates-industrial.html#class-cargoacceptanceoptimization"><code>CargoAcceptanceOptimization</code></a></td>
+<td>Accept cargo bookings and allocate them to compartments to maximize revenue.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-fleetdistributionoptimization"><code>FleetDistributionOptimization</code></a></td>
+<td>Deliver orders from depots with a fleet of mixed vehicle types at minimum cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-supplychainnetworkdesign"><code>SupplyChainNetworkDesign</code></a></td>
+<td>Choose facilities and shipments that serve customer demand through a multi-stage network at minimum cost.</td>
+</tr>
+<tr>
+<td>Manufacturing and production</td>
+<td><a href="api-templates-industrial.html#class-cuttingstockoptimization"><code>CuttingStockOptimization</code></a></td>
+<td>Cut pieces from bars, rolls, or boards of stock length to meet demand at minimum stock cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-facilitylayoutoptimization"><code>FacilityLayoutOptimization</code></a></td>
+<td>Place machines or departments at distinct candidate locations to minimize material-handling, placement, and relocation cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-machiningtoolpathoptimization"><code>MachiningToolPathOptimization</code></a></td>
+<td>Order the points that a machine visits to minimize cycle time, which is the sum of travel and tool-change time.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-manufacturingoperationsequencing"><code>ManufacturingOperationSequencing</code></a></td>
+<td>Assign operations to machines and sequence them subject to precedence relations.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-materialblendingoptimization"><code>MaterialBlendingOptimization</code></a></td>
+<td>Blend ingredients into products that meet their specifications at minimum cost, net of product revenue.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-productionlotsizing"><code>ProductionLotSizing</code></a></td>
+<td>Plan production quantities and setups for several items over a horizon of periods.</td>
+</tr>
+<tr>
+<td>Energy</td>
+<td><a href="api-templates-industrial.html#class-unitcommitmentoptimization"><code>UnitCommitmentOptimization</code></a></td>
+<td>Decide which generating units run in each period and how much they produce, at minimum operating cost.</td>
+</tr>
+<tr>
+<td>Electronic design automation</td>
+<td><a href="api-templates-industrial.html#class-interconnecttopologyoptimization"><code>InterconnectTopologyOptimization</code></a></td>
+<td>Route nets through a routing graph at minimum wire, via, and overflow cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-lithographymaskdecomposition"><code>LithographyMaskDecomposition</code></a></td>
+<td>Assign layout features to exposure masks for multiple patterning, so that few features on the same mask are closer than the minimum spacing and few features are split between masks.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-netlistpartitioning"><code>NetlistPartitioning</code></a></td>
+<td>Divide the cells of a netlist into parts within resource limits so that few nets connect different parts.</td>
+</tr>
+<tr>
+<td>Computing and software</td>
+<td><a href="api-templates-industrial.html#class-capacitatedresourceassignment"><code>CapacitatedResourceAssignment</code></a></td>
+<td>Assign every task to one resource at minimum cost within the capacity of each resource.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-computeworkloadconsolidation"><code>ComputeWorkloadConsolidation</code></a></td>
+<td>Place virtual machines, containers, or jobs on hosts at minimum power and migration cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-dependencyconfigurationoptimization"><code>DependencyConfigurationOptimization</code></a></td>
+<td>Select package versions, or product features and options, that satisfy all dependencies, conflicts, and requests at minimum weighted cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-registerallocation"><code>RegisterAllocation</code></a></td>
+<td>Assign program variables to processor registers so that variables live at the same time never share one.</td>
+</tr>
+<tr>
+<td>Communications and networks</td>
+<td><a href="api-templates-industrial.html#class-errorcorrectiondecoding"><code>ErrorCorrectionDecoding</code></a></td>
+<td>Find the most likely codeword of a binary linear code, or the most likely error pattern for a syndrome.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-mimodetection"><code>MIMODetection</code></a></td>
+<td>Detect the symbols sent over a multiple-input multiple-output (MIMO) channel by maximum likelihood.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-networkmonitorplacement"><code>NetworkMonitorPlacement</code></a></td>
+<td>Place monitors on network nodes to observe all traffic at minimum cost, or as much traffic as a budget allows.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-wirelessspatialreuse"><code>WirelessSpatialReuse</code></a></td>
+<td>Choose the links that transmit at the same time, and their channels, to maximize the total weight of the active links.</td>
+</tr>
+<tr>
+<td>Sensing and tracking</td>
+<td><a href="api-templates-industrial.html#class-geometriccorrespondenceselection"><code>GeometricCorrespondenceSelection</code></a></td>
+<td>Select the largest set of mutually consistent point matches between two point sets, and fit the rigid transform that aligns them.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-measurementassociation"><code>MeasurementAssociation</code></a></td>
+<td>Associate measurements across lists, such as tracks with detections or the detections of several sensors, at minimum total cost.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-sensorcoverageoptimization"><code>SensorCoverageOptimization</code></a></td>
+<td>Choose sensor sites to maximize the expected detected weight within a limit, or to reach a required detection probability at minimum cost.</td>
+</tr>
+<tr>
+<td>Materials and life sciences</td>
+<td><a href="api-templates-industrial.html#class-materialsconfigurationoptimization"><code>MaterialsConfigurationOptimization</code></a></td>
+<td>Find the arrangement of species on lattice sites that has the lowest energy in a cluster expansion.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-proteindesignoptimization"><code>ProteinDesignOptimization</code></a></td>
+<td>Choose one rotamer at each position of a protein to minimize the total energy.</td>
+</tr>
+<tr>
+<td>Selection of configurations</td>
+<td><a href="api-templates-industrial.html#class-disjointconfigurationselection"><code>DisjointConfigurationSelection</code></a></td>
+<td>Select configurations of maximum total value that share no component, such as a machine, a channel, or a slot.</td>
+</tr>
+<tr>
+<td></td>
+<td><a href="api-templates-industrial.html#class-patternselectionoptimization"><code>PatternSelectionOptimization</code></a></td>
+<td>Select patterns of minimum total cost that serve every requirement exactly once.</td>
+</tr>
+</tbody>
+</table></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="getting-started.html"><span>Previous</span><strong>Getting started</strong></a><a class="pager-card next" href="modelling-workflows.html"><span>Next</span><strong>Indexed variables, updates, and parameters</strong></a></div></footer></main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#solve-a-problem">Solve a problem</a><a class="toc-level-2" href="#read-the-solution">Read the solution</a><a class="toc-level-2" href="#choose-a-formulation">Choose a formulation</a><a class="toc-level-2" href="#add-constraints">Add constraints</a><a class="toc-level-2" href="#run-on-qpiai-platform">Run on QpiAI Platform</a><a class="toc-level-2" href="#run-a-gate-based-algorithm">Run a gate-based algorithm</a><a class="toc-level-2" href="#catalogue">Catalogue</a><a class="toc-level-3" href="#combinatorial-and-network-problems">Combinatorial and network problems</a><a class="toc-level-3" href="#industrial-problems">Industrial problems</a></div></aside>
+</div>
+<div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

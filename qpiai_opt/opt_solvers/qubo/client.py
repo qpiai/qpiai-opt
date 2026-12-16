@@ -2,16 +2,25 @@
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Union
+import hashlib
+import json
+from collections.abc import Mapping
+from decimal import Decimal
+from itertools import islice
+from typing import Dict, Iterator, List, Optional, Union
 
 import requests
 
-from ..._numeric import _objective_values_agree, is_finite_real
-from ...opt_modeller.formats.qubo import calculate_qubo_energy
+from ..._numeric import _objective_values_agree, finite_fsum, is_finite_real
 from ..client import Client
 from ..exceptions import APIError, _add_exception_note
-from ..platform_models import JobStatus
-from ..result_base import _attach_solve_info, _normalize_runtime_payload
+from ..platform_models import JobStatus, Problem
+from ..result_base import (
+    _attach_solve_info,
+    _normalize_runtime_payload,
+    _platform_execution,
+    _submission_execution,
+)
 from .models import (
     JobStatusResponse,
     JobSubmissionResponse,
@@ -19,6 +28,29 @@ from .models import (
     SolveResult,
     _validated_qubo_problem,
 )
+
+
+def _staged_qubo_checksum(problem: QUBOProblem, max_evaluations: int) -> str:
+    """Hash the JSON written by the platform's streaming QUBO decoder."""
+
+    digest = hashlib.sha256()
+    digest.update(f'{{"num_variables":{problem.num_variables},"qubo_dict":{{'.encode("ascii"))
+    sign = -1 if problem.sense == "MAX" else 1
+    separator = ""
+    for (left, right), value in problem.qubo_dict.items():
+        value *= sign
+        shortest = repr(value)
+        significand, _, exponent = shortest.partition("e")
+        if 1e-6 <= abs(value) < 1e21:
+            number = format(Decimal(shortest), "f") if exponent else significand
+            if number.endswith(".0"):
+                number = number[:-2]
+        else:
+            number = f"{significand}e{int(exponent):+d}"
+        digest.update(f'{separator}"{left},{right}":{number}'.encode("ascii"))
+        separator = ","
+    digest.update(f'}},"max_evaluations":{max_evaluations},"problem_type":"QUBO"}}'.encode("ascii"))
+    return digest.hexdigest()
 
 
 class QUBOSolver:
@@ -35,7 +67,10 @@ class QUBOSolver:
         experiment_id: Optional[str] = None,
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> None:
+        Client._routing_fields(hardware, tier)
         if api_key is not None:
             api_key = Client.validate_identifier(api_key, "api_key")
         if experiment_id is not None:
@@ -67,35 +102,67 @@ class QUBOSolver:
         self.experiment_id = experiment_id
         self.experiment_name = experiment_name
         self.compute_resource_id = compute_resource_id
+        self.hardware = hardware
+        self.tier = tier
         self._result_metadata_by_job = {}
-        self._result_metadata_by_problem = {}
 
-    def _to_json_payload(
+    def _create_problem(
         self,
-        problem: Union[QUBOProblem, Dict],
+        problem: QUBOProblem,
+        name: str,
         *,
-        _validated: bool = False,
-    ) -> dict:
-        validated = problem if _validated else _validated_qubo_problem(problem)
-        payload = validated.model_dump(
+        timeout: Optional[float] = None,
+    ) -> Problem:
+        """Create the platform problem of a validated QUBO.
+
+        The coefficients are written into the request body in batches, so a large QUBO is
+        never held a second time as a JSON-ready dictionary or as one JSON string.
+        """
+
+        fields = problem.model_dump(
             exclude_none=True,
             exclude={
                 "matrix_format",
                 "offset",
                 "sense",
                 "variable_names",
+                "qubo_dict",
+                "problem_type",
             },
         )
-        if validated.sense == "MAX":
-            payload["qubo_dict"] = {
-                key: -coefficient for key, coefficient in validated.qubo_dict.items()
-            }
-        if payload.get("qubo_dict"):
-            payload["qubo_dict"] = {
-                ",".join(map(str, key)): value for key, value in payload["qubo_dict"].items()
-            }
-        payload.pop("problem_type", None)
-        return payload
+        fields.update({"name": Client.validate_identifier(name, "problem name"), "method": "QUBO"})
+        try:
+            header = (json.dumps(fields, allow_nan=False)[:-1] + ', "qubo_dict": {').encode()
+        except (TypeError, ValueError) as exc:
+            raise ValueError("QUBO solver configuration must contain finite JSON values") from exc
+        sign = -1.0 if problem.sense == "MAX" else 1.0
+
+        def body() -> Iterator[bytes]:
+            yield header
+            entries = iter(problem.qubo_dict.items())
+            separator = ""
+            while batch := list(islice(entries, 65536)):
+                # float.__repr__ is the text json writes for a finite float.
+                yield (
+                    separator
+                    + ", ".join(
+                        f'"{left},{right}": {float.__repr__(sign * coefficient)}'
+                        for (left, right), coefficient in batch
+                    )
+                ).encode()
+                separator = ", "
+            yield b"}}"
+
+        request_options = {} if timeout is None else {"timeout": timeout}
+        return Problem.model_validate(
+            self.client._request_object(
+                "POST",
+                "/problems/create",
+                data=body(),
+                headers={"Content-Type": "application/json"},
+                **request_options,
+            )
+        )
 
     @staticmethod
     def _result_metadata(problem: QUBOProblem) -> dict:
@@ -139,6 +206,8 @@ class QUBOSolver:
         experiment_id: Optional[str] = None,
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> JobSubmissionResponse:
         """Create one QUBO problem and submit one platform job."""
 
@@ -148,6 +217,9 @@ class QUBOSolver:
             experiment_name = self.experiment_name
         if compute_resource_id is None:
             compute_resource_id = self.compute_resource_id
+        hardware = self.hardware if hardware is None else hardware
+        tier = self.tier if tier is None else tier
+        Client._routing_fields(hardware, tier)
         if name is not None:
             name = Client.validate_identifier(name, "name")
         if experiment_id is not None:
@@ -165,14 +237,11 @@ class QUBOSolver:
                 "QpiAI Platform requires at least one nonzero QUBO coefficient; "
                 "solve zero-energy QUBOs locally"
             )
-        payload = self._to_json_payload(validated, _validated=True)
-        payload.update(
-            {
-                "name": name if name is not None else Client.default_problem_name("QUBO"),
-                "method": "QUBO",
-            }
+        created = self._create_problem(
+            validated,
+            name if name is not None else Client.default_problem_name("QUBO"),
+            timeout=timeout,
         )
-        created = self.client.create_problem(payload, timeout=timeout)
         try:
             submission = self.client.submit_job(
                 created.id,
@@ -181,6 +250,8 @@ class QUBOSolver:
                 compute_resource_id=compute_resource_id,
                 method="QUBO",
                 timeout=timeout,
+                hardware=hardware,
+                tier=tier,
             )
         except APIError as exc:
             self._cleanup_rejected_problem(created.id, exc, timeout)
@@ -193,12 +264,12 @@ class QUBOSolver:
             )
             raise
         metadata = self._result_metadata(validated)
-        self._result_metadata_by_problem[created.id] = metadata
         self._result_metadata_by_job[submission.job.id] = metadata
         return JobSubmissionResponse(
             job_id=submission.job.id,
             status=submission.job.normalized_status.value,
             message=submission.message,
+            **_submission_execution(submission.job),
             problem_id=created.id,
         )
 
@@ -225,19 +296,22 @@ class QUBOSolver:
             timeout=request_timeout,
             **submit_options,
         )
-        job = self.client.wait_for_job(
-            submission.job_id,
-            timeout=timeout,
-            poll_interval=poll_interval,
-            use_sse=queue,
-        )
-        return self._parse_result(job, timeout=request_timeout)
+        try:
+            job = self.client.wait_for_job(
+                submission.job_id, timeout=timeout, poll_interval=poll_interval, use_sse=queue
+            )
+            Client._validate_classical_job(job, "QUBO")
+            return self._parse_result(job, timeout=request_timeout)
+        except Exception as exc:
+            _add_exception_note(exc, f"QUBO job {submission.job_id}; problem {submission.problem_id}")
+            raise
 
     def get_status(self, job_id: str, timeout: float = 60.0) -> JobStatusResponse:
         """Return lifecycle state and a result when the QUBO job is complete."""
 
         timeout = Client.validate_timeout(timeout, "timeout")
         job = self.client.get_job(job_id, timeout=timeout)
+        Client._validate_classical_job(job, "QUBO")
         result = None
         if job.normalized_status == JobStatus.COMPLETED:
             result = self._parse_result(job, timeout=timeout)
@@ -252,6 +326,7 @@ class QUBOSolver:
             else None,
             compute_time_s=(result.compute_time_s if result is not None else job.compute_time_s),
             solver_time_s=(result.solver_time_s if result is not None else job.solver_time_s),
+            **_platform_execution(job),
         )
 
     def get_result(
@@ -264,9 +339,7 @@ class QUBOSolver:
         """Return a completed QUBO result and apply source metadata when supplied."""
 
         timeout = Client.validate_timeout(timeout, "timeout")
-        job = self.client.get_job(job_id, timeout=timeout)
-        if job.normalized_status != JobStatus.COMPLETED:
-            raise RuntimeError(f"QUBO job {job_id} is {job.normalized_status.value}, not completed")
+        job = Client._completed_job(self.client.get_job(job_id, timeout=timeout), "QUBO")
         validated = None
         if problem is not None:
             validated = _validated_qubo_problem(problem)
@@ -279,10 +352,40 @@ class QUBOSolver:
         problem: Optional[QUBOProblem] = None,
         timeout: Optional[float] = None,
     ) -> SolveResult:
+        submitted = self._result_metadata_by_job.get(job.id)
+        if problem is not None:
+            sign = -1 if problem.sense == "MAX" else 1
+            if submitted is not None:
+                registered = submitted["problem"]
+                terms, count = registered.qubo_dict, registered.num_variables
+                registered_sign = -1 if registered.sense == "MAX" else 1
+                agrees = len(terms) == len(problem.qubo_dict) and all(
+                    terms.get(key) == registered_sign * sign * value
+                    for key, value in problem.qubo_dict.items()
+                )
+            else:
+                record = self.client._get_recovery_problem(job, timeout=timeout)
+                terms, count = getattr(record, "qubo_dict", None), getattr(record, "num_variables", None)
+                if isinstance(terms, Mapping):
+                    agrees = sum(value != 0 for value in terms.values()) == len(problem.qubo_dict) and all(
+                        is_finite_real(terms.get(f"{left},{right}")) and terms[f"{left},{right}"] == sign * value
+                        for (left, right), value in problem.qubo_dict.items()
+                    )
+                else:
+                    checksum = getattr(record, "qubo_input_sha256", None)
+                    budget = getattr(record, "max_evaluations", None)
+                    if not isinstance(checksum, str) or type(budget) is not int:
+                        raise APIError(f"The registered QUBO coefficients for job {job.id} are unavailable for verification")
+                    if checksum != _staged_qubo_checksum(problem, budget):
+                        raise ValueError(f"Supplied QUBO does not match the stored input checksum for job {job.id}; "
+                                         "use the original problem with its original coefficient order")
+                    agrees = True
+            if count != problem.num_variables or not agrees:
+                raise ValueError(f"Supplied QUBO coefficients or variable count differ from the registered problem for job {job.id}")
         payload = self.client.extract_result(job, timeout=timeout)
         if not isinstance(payload, dict):
             raise RuntimeError(f"QUBO job {job.id} returned an invalid result")
-        payload = _normalize_runtime_payload(payload, fallback_s=job.compute_time_s)
+        payload = _normalize_runtime_payload(payload, fallback_s=job.compute_time_s, legacy_annealing=True)
         if payload.get("compute_time_s") is None and job.compute_time_s is not None:
             payload["compute_time_s"] = job.compute_time_s
         if payload.get("solver_time_s") is None and job.solver_time_s is not None:
@@ -292,8 +395,7 @@ class QUBOSolver:
         metadata = (
             self._result_metadata(problem)
             if problem is not None
-            else self._result_metadata_by_job.get(job.id)
-            or self._result_metadata_by_problem.get(job.problem_id)
+            else submitted
         )
         raw_objective = payload.get("objective")
         if raw_objective is not None:
@@ -309,10 +411,14 @@ class QUBOSolver:
                     f"QUBO job {job.id} returned {len(raw_solution)} values "
                     f"for {metadata['num_variables']} variables"
                 )
-            source_energy = calculate_qubo_energy(
-                metadata["problem"].qubo_dict,
-                raw_solution,
-            )
+            if any(value not in (0, 1) for value in raw_solution):
+                raise ValueError("QUBO solution must contain only binary values")
+            terms = [coefficient for (i, j), coefficient in metadata["problem"].qubo_dict.items()
+                     if raw_solution[i] and raw_solution[j]]
+            try:
+                source_energy = finite_fsum(terms)
+            except OverflowError as exc:
+                raise RuntimeError(f"QUBO job {job.id} returned a solution whose energy overflows") from exc
             expected_solver_objective = (
                 -source_energy if metadata["sense"] == "MAX" else source_energy
             )
@@ -320,7 +426,13 @@ class QUBOSolver:
                 raise RuntimeError(
                     f"QUBO job {job.id} returned an objective inconsistent with its solution"
                 )
-            payload["objective"] = source_energy + metadata["offset"]
+            if metadata["offset"] and metadata["source_model"] is None:
+                terms.append(metadata["offset"])
+                try:
+                    source_energy = finite_fsum(terms)
+                except OverflowError as exc:
+                    raise RuntimeError(f"QUBO job {job.id} returned a solution whose source objective overflows") from exc
+            payload["objective"] = source_energy
             names = metadata["variable_names"]
         else:
             names = None
@@ -333,6 +445,7 @@ class QUBOSolver:
                 payload["variable_assignment"] = source_assignment
                 payload["objective"] = float(source_model.evaluate_objective(source_assignment))
         payload.pop("solution_by_variable", None)
+        payload.update(_platform_execution(job))
         solve_result = SolveResult.model_validate(payload)
         source_model = metadata.get("source_model") if metadata is not None else None
         source_feasible = (

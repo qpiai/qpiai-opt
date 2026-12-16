@@ -30,7 +30,7 @@ Client(*, api_key: 'Optional[str]' = None, experiment_id: 'Optional[str]' = None
 
 Authenticated client for QpiAI Platform resources, jobs, and storage.
 
-Public class attributes: `DEFAULT_URL = "https://opt-server.qpiai.tech/api"` and `DEFAULT_EXPERIMENT_NAME = "Default Experiment"`.
+Public class attributes: `DEFAULT_URL = "https://opt-server.qpiai.tech/api"`, `DEFAULT_EXPERIMENT_NAME = "Default Experiment"`, and `MAX_UPLOAD_BYTES = 262144000`, the 250 MiB limit that `upload_file()` enforces.
 
 Construction is keyword-only and performs no HTTP request. `api_key` must be a nonempty string despite its `None` signature default; it is stripped and stored. The SDK does not load a key from an environment variable automatically. `base_url`, optional experiment selectors, and the positive finite non-Boolean `timeout` are validated locally. `experiment_name=None` selects the default name. `session` is an optional `requests.Session`; a supplied session remains caller-owned. See [construction and transport](platform-client.md#construction).
 
@@ -40,8 +40,8 @@ These rules apply to the client methods below unless a method states a narrower 
 
 - IDs inserted into URL paths are nonempty stripped strings using only ASCII letters, digits, `.`, `_`, `-`, and `~`; `.` and `..` are rejected. Other names, role strings, email selectors, and search strings must be nonempty after stripping. Email syntax and allowed roles remain server policy.
 - `description` accepts any string, including `""`; it is not stripped. Pagination takes positive non-Boolean integral values and normalizes them to Python integers. Boolean options require Python `bool` values.
-- Optional request `timeout=None` uses the client default; a supplied scalar must be finite and positive. Request timeouts control connection/read waits, not total elapsed download time. Job monitoring has a separate budget; see [timeouts](platform-client.md#timeouts).
-- Invalid SDK arguments raise `ValueError`. HTTP `401` raises `AuthenticationError`; other HTTP error responses raise `APIError`. Transport exceptions from Requests propagate. Invalid JSON or the wrong top-level object/array shape raises `APIError`; malformed typed records raise Pydantic validation errors. Server authorization applies to every operation.
+- Optional request `timeout=None` uses the client default; a supplied scalar must be finite, positive, and below the operating system's limit, `threading.TIMEOUT_MAX`. Request timeouts control connection/read waits, not total elapsed download time. Job monitoring has a separate budget; see [timeouts](platform-client.md#timeouts).
+- Invalid SDK arguments raise `ValueError`; a `hardware` or `tier` that is not a string raises `TypeError`. HTTP `401` raises `AuthenticationError` when the key is rejected, and `APIError` when the key is valid but has no access to the requested record. Other HTTP error responses raise `APIError`. Transport exceptions from Requests propagate. Invalid JSON or the wrong top-level object/array shape raises `APIError`; malformed typed records raise Pydantic validation errors. Server authorization applies to every operation.
 - Methods returning `dict[str, Any]` preserve the endpoint's acknowledgement or raw record; keys are not a uniform schema. Typed returns use the [platform record contracts](#platform-record-conventions). The client has no automatic write retry or server-side idempotency guarantee.
 
 All methods below use the configured platform transport. Local-solver authentication is a separate runtime operation and does not inherit a custom client `base_url` or session.
@@ -83,10 +83,10 @@ Return a strict Boolean input. Other values raise `ValueError` using `name` to i
 #### Method: `validate_scheduled_at`
 
 ```text
-validate_scheduled_at(value: 'str') -> 'str'
+validate_scheduled_at(value: 'Union[str, datetime]') -> 'str'
 ```
 
-Return the stripped ISO 8601 timestamp string after verifying that it contains a timezone offset. A trailing `Z` is accepted; empty, malformed, or timezone-naive values raise `ValueError`.
+Return the timestamp as RFC 3339 text after verifying that it carries a timezone; an offset with seconds, which RFC 3339 cannot express, is restated in UTC. Accepts an ISO 8601 string, where a trailing `Z` is accepted, or a timezone-aware `datetime`; empty, malformed, or timezone-naive values raise `ValueError`.
 
 #### Method: `validate_timeout`
 
@@ -118,7 +118,7 @@ Verify the supplied nonempty stripped key, or `self.api_key` when omitted, and r
 me(*, timeout: 'Optional[float]' = None) -> 'Dict[str, Any]'
 ```
 
-Return the authenticated user's raw `dict`. `timeout` optionally overrides the request timeout; no fixed user-field schema is imposed by this method.
+Return the authenticated user's `dict` with the subscription plan's price fields (`amount`, `currency_prices`, `gst_amount`, `price_per_seat`, `price_per_seat_currency_prices`, `total_prices`) removed. `timeout` optionally overrides the request timeout; no fixed user-field schema is imposed by this method.
 
 #### Method: `get_api_key`
 
@@ -571,18 +571,18 @@ Delete a problem and return the platform confirmation.
 #### Method: `submit_job`
 
 ```text
-submit_job(problem_id: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, scheduled_at: 'Optional[str]' = None, timeout: 'Optional[float]' = None) -> 'JobSubmission'
+submit_job(problem_id: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, scheduled_at: 'Optional[Union[str, datetime]]' = None, timeout: 'Optional[float]' = None, hardware: 'Optional[str]' = None, tier: 'Optional[str]' = None) -> 'JobSubmission'
 ```
 
-Submit the existing problem ID and return `JobSubmission`. Optional experiment selectors follow [experiment precedence](platform-client.md#experiment-selection); a supplied ID takes precedence over a name. Optional `compute_resource_id` pins a platform resource; `method` is a nonempty string passed to the service. `scheduled_at` requires a timezone-aware ISO 8601 string and requests scheduled submission. `timeout` applies independently to experiment lookup and job creation. This operation can consume credits and is not retried automatically.
+Submit the existing problem ID and return `JobSubmission`. Optional experiment selectors follow [experiment precedence](platform-client.md#experiment-selection); a supplied ID takes precedence over a name. Optional `compute_resource_id` pins a platform resource; `method` is a nonempty string passed to the service. `hardware` is `"auto"`, `"cpu"`, or `"gpu"` and `tier` is `"auto"` or a tier name; both ignore case and surrounding whitespace, and `"auto"` or `None` sends no restriction. `"qpu"` raises `ValueError` for either argument, because quantum devices run only [gate-based algorithms](quantum-optimization.md#qpu-execution-on-qpiai-opt). The platform rejects a hardware or tier the account cannot use. `scheduled_at` follows `validate_scheduled_at()`, must be in the future (a past time raises `ValueError` before any request), and requests scheduled submission. `timeout` applies independently to experiment lookup and job creation. This operation can consume credits and is not retried automatically. An acknowledgement that names a different problem raises `ValueError`, with a note that identifies the job to inspect.
 
 #### Method: `schedule_job`
 
 ```text
-schedule_job(problem_id: 'str', scheduled_at: 'str', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None) -> 'JobSubmission'
+schedule_job(problem_id: 'str', scheduled_at: 'Union[str, datetime]', *, experiment_id: 'Optional[str]' = None, experiment_name: 'Optional[str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, hardware: 'Optional[str]' = None, tier: 'Optional[str]' = None) -> 'JobSubmission'
 ```
 
-Schedule an existing problem and return `JobSubmission`. `scheduled_at` is required and follows `validate_scheduled_at()`. Experiment precedence, resource pinning, method validation, and paid-work implications match `submit_job()`; this method uses the client request timeout and the dedicated scheduling operation.
+Schedule an existing problem and return `JobSubmission`. `scheduled_at` is required, follows `validate_scheduled_at()`, and must be at least 10 minutes in the future; an earlier time raises `ValueError` before the request. Experiment precedence, resource pinning, method validation, hardware and tier, and paid-work implications match `submit_job()`; this method uses the client request timeout and the dedicated scheduling operation.
 
 #### Method: `get_job`
 
@@ -590,7 +590,7 @@ Schedule an existing problem and return `JobSubmission`. `scheduled_at` is requi
 get_job(job_id: 'str', *, timeout: 'Optional[float]' = None) -> 'Job'
 ```
 
-Return a platform job by ID.
+Return a platform job by ID. If the returned record identifies a different job, raise `APIError`.
 
 #### Method: `cancel_job`
 
@@ -603,12 +603,12 @@ Request job cancellation and return the platform confirmation.
 #### Method: `list_jobs`
 
 ```text
-list_jobs(*, page: 'int' = 1, page_size: 'int' = 10, period: 'Optional[str]' = None, status: 'Optional[JobStatus | str]' = None, compute_resource_id: 'Optional[str]' = None) -> 'JobList'
+list_jobs(*, page: 'int' = 1, page_size: 'int' = 10, period: 'Optional[str]' = None, status: 'Optional[JobStatus | str]' = None, compute_resource_id: 'Optional[str]' = None, method: 'Optional[str]' = None, tier: 'Optional[str]' = None, search: 'Optional[str]' = None) -> 'JobList'
 ```
 
-Return `JobList` for the authenticated user. `page`/`page_size` are positive integers. Optional `period` and `compute_resource_id` are nonempty stripped strings. `status` accepts the five non-unknown `JobStatus` members or exactly their lowercase values, with surrounding whitespace ignored; uppercase strings and `"unknown"` raise `ValueError`.
+Return `JobList` for the authenticated user. `page`/`page_size` are positive integers. `period` is `daily`, `weekly`, or `monthly`, case and surrounding whitespace ignored; other values raise `ValueError`. `compute_resource_id` is a UUID string. `method` and `search` are nonempty stripped strings without control characters; `method` matches exactly, ignoring case. `tier` is a nonempty tier name, case ignored, such as `"T5"` or `"QPU"`. `search` matches part of a job's name or ID. `status` accepts the five non-unknown `JobStatus` members or their values, or the raw platform states `"scheduled"` and `"cancel_requested"`, in any case, with surrounding whitespace ignored; `"unknown"` and other values raise `ValueError`. The platform applies every filter before paging. A filter left as `None` is not applied.
 
-`period` recognizes `daily`, `weekly`, and `monthly`; `None` leaves dates unrestricted. Other nonempty strings are forwarded but apply no time filter. See [Reading and filtering jobs](platform-client.md#reading-and-filtering-jobs) for time boundaries and resource-filter scope.
+See [Reading and filtering jobs](platform-client.md#reading-and-filtering-jobs) for time boundaries and resource-filter scope.
 
 #### Method: `list_problem_jobs`
 
@@ -616,7 +616,7 @@ Return `JobList` for the authenticated user. `page`/`page_size` are positive int
 list_problem_jobs(problem_id: 'str', **params: 'Any') -> 'JobList'
 ```
 
-Return `JobList` for the supplied problem ID. Accepted `params` are only `page`, `page_size`, `period`, `status`, and `compute_resource_id`; unknown names raise `ValueError`. Pagination uses positive integers; period/resource filters are nonempty strings. Status and period choices match `list_jobs()`. The platform problem-job endpoint ignores `compute_resource_id`.
+Return `JobList` for the supplied problem ID. Accepted `params` are only `page`, `page_size`, `period`, and `status`; other names, including filters this endpoint does not apply, raise `ValueError`. Pagination uses positive integers. Status and period choices match `list_jobs()`.
 
 #### Method: `list_experiment_jobs`
 
@@ -624,15 +624,15 @@ Return `JobList` for the supplied problem ID. Accepted `params` are only `page`,
 list_experiment_jobs(experiment_id: 'Optional[str]' = None, *, experiment_name: 'Optional[str]' = None, **params: 'Any') -> 'JobList'
 ```
 
-Resolve the experiment using the standard ID/name precedence and return `JobList`. Accepted `params` and validation match `list_problem_jobs()`; lookup can use the per-client experiment-name cache.
+Resolve the experiment using the standard ID/name precedence and return `JobList`. Accepted `params` are those of `list_problem_jobs()` plus `compute_resource_id`; lookup can use the per-client experiment-name cache.
 
 #### Method: `list_solvers`
 
 ```text
-list_solvers(*, method: 'Optional[str]' = None, active_only: 'bool' = False) -> 'List[ComputeResource]'
+list_solvers(*, method: 'Optional[str]' = None, hardware: 'Optional[str]' = None, active_only: 'bool' = False) -> 'List[ComputeResource]'
 ```
 
-Return `list[ComputeResource]`. `active_only` requires a Boolean. A supplied `method` is split into uppercase alphanumeric tokens and matched as a prefix of the resource's `type`, or its `backend_name` when type is absent. A method with no alphanumeric token raises `ValueError`. `active_only=True` keeps status `active` ignoring case. Discovery does not reserve a resource.
+Return `list[ComputeResource]`. `active_only` requires a Boolean. `hardware="qpu"` keeps the quantum devices, which the platform lists only while they are in service; `"auto"` or `None` keeps every resource, and `"cpu"` or `"gpu"` raises `ValueError` because those are solver tiers rather than resources. A supplied `method` is split into uppercase alphanumeric tokens and matched as a prefix of the resource's `type`, or its `backend_name` when type is absent. A method with no alphanumeric token raises `ValueError`. `active_only=True` keeps status `active` ignoring case. Discovery does not reserve a resource.
 
 #### Method: `get_solver`
 
@@ -648,7 +648,7 @@ Return one compute resource by ID.
 upload_file(path: 'Path', *, user_id: 'Optional[str]' = None, organization_id: 'Optional[str]' = None, workspace_id: 'Optional[str]' = None, project_id: 'Optional[str]' = None, timeout: 'Optional[float]' = None) -> 'Dict[str, Any]'
 ```
 
-Accept a path convertible to `Path`, require an existing regular file, and upload its bytes under the basename. A missing file raises `FileNotFoundError`. Optional ownership IDs are validated; omitted user or organization IDs are resolved through `me()`, with `APIError` if unavailable. `timeout` applies independently to lookup and upload. The file handle is closed after the request.
+Accept a path convertible to `Path`, require an existing regular file, and upload its bytes under the basename. A missing file raises `FileNotFoundError`; a file larger than `MAX_UPLOAD_BYTES` raises `ValueError` before any request, and a file whose size changes during the upload raises `OSError`. Optional ownership IDs are validated; omitted user or organization IDs are resolved through `me()`, with `APIError` if unavailable. `timeout` applies independently to lookup and upload. The file handle is closed after the request.
 
 Return the raw nested `storage` dictionary. Missing/non-dictionary storage raises `APIError`; individual fields, including the conventional `ID`, are not validated here. Validate the storage identifier before using it in another operation.
 
@@ -692,7 +692,7 @@ wait_for_job(job_id: 'str', *, timeout: 'float' = 5400.0, poll_interval: 'float'
 
 Monitor the existing job and return its completed `Job`. `timeout` and `poll_interval` require positive finite non-Boolean real values; `use_sse` requires Boolean. Read current state first, optionally make up to three SSE connection attempts, then poll. Transient HTTP statuses and transport exceptions can trigger monitoring retries; no job is resubmitted.
 
-Failed/cancelled states raise `JobFailedError`/`JobCancelledError`; unknown states raise `APIError`; exhausted monitoring budget raises `TimeoutError`. The budget does not cancel the server job or guarantee that in-flight requests finish within that wall time. See [waiting](platform-client.md#server-sent-events-and-waiting) and [timeouts](platform-client.md#timeouts).
+Failed and cancelled states raise `JobFailedError` and `JobCancelledError`, respectively. Unknown states raise `APIError`. The caller receives `TimeoutError` when the deadline expires, even if an in-flight HTTP read is still finishing. The platform job continues independently. See [waiting](platform-client.md#server-sent-events-and-waiting) and [timeouts](platform-client.md#timeouts).
 
 #### Method: `extract_result`
 
@@ -700,7 +700,7 @@ Failed/cancelled states raise `JobFailedError`/`JobCancelledError`; unknown stat
 extract_result(job: 'Job', *, timeout: 'Optional[float]' = None) -> 'Any'
 ```
 
-Require `Job`, otherwise raise `TypeError`. Read inline `server_response`, or fetch `server_response_id` when inline data is `None`; an inline `s3://` string is downloaded, while other strings are parsed as JSON when possible. Unparseable non-S3 text remains text. Unwrap a dictionary/list under `result` or `results` and return it; otherwise return the decoded value unchanged, including `None` when no payload exists.
+Require `Job`, otherwise raise `TypeError`. Read inline `server_response` first. An `s3://` value in either response field resolves directly to a download when it is the only available payload. For a job from a listing, which omits the stored response, fetch the job record first. Storage IDs resolve through the platform's storage endpoint. Parse other inline strings as JSON when possible and preserve unparseable text. Unwrap a dictionary or list under `result` or `results`. If there is no payload or reference, return `None`.
 
 This low-level method does not itself check the job's lifecycle state or validate a class-specific result. High-level solver retrieval performs those checks. `timeout` applies separately to any required download requests.
 
@@ -747,12 +747,12 @@ Fields: `id`, `name`, `method`, `created_at`, `updated_at`.
 ## Class: `Job`
 
 ```text
-Job(*, id: str, status: str, method: Optional[str] = None, problem_id: Optional[str] = None, experiment_id: Optional[str] = None, server_response: Any = None, server_response_id: Optional[str] = None, error: Optional[str] = None, compute_time_s: Optional[float] = None, solver_time_s: Optional[float] = None, created_at: Optional[datetime.datetime] = None, updated_at: Optional[datetime.datetime] = None, cancelled_at: Optional[datetime.datetime] = None, cancellation_reason: Optional[str] = None, credits_used: Optional[int] = None, credits_reserved: Optional[int] = None, **extra_data: Any) -> None
+Job(*, id: str, status: str, method: Optional[str] = None, problem_id: Optional[str] = None, experiment_id: Optional[str] = None, server_response: Any = None, server_response_id: Optional[str] = None, error: Optional[str] = None, compute_time_s: Optional[float] = None, solver_time_s: Optional[float] = None, created_at: Optional[datetime.datetime] = None, updated_at: Optional[datetime.datetime] = None, cancelled_at: Optional[datetime.datetime] = None, cancellation_reason: Optional[str] = None, credits_used: Optional[int] = None, credits_reserved: Optional[int] = None, compute_resource_id: Optional[str] = None, hardware: Optional[str] = None, solver_tier: Optional[str] = None, hardware_label: Optional[str] = None, execution_mode: Optional[str] = None, qos_job_ids: List[str] = <factory>, **extra_data: Any) -> None
 ```
 
 Platform job record and lifecycle metadata.
 
-Fields: `id`, `status`, `method`, `problem_id`, `experiment_id`, `server_response`, `server_response_id`, `error`, `compute_time_s`, `solver_time_s`, `created_at`, `updated_at`, `cancelled_at`, `cancellation_reason`, `credits_used`, `credits_reserved`.
+Fields: `id`, `status`, `method`, `problem_id`, `experiment_id`, `server_response`, `server_response_id`, `error`, `compute_time_s`, `solver_time_s`, `created_at`, `updated_at`, `cancelled_at`, `cancellation_reason`, `credits_used`, `credits_reserved`, `compute_resource_id`, `hardware`, `solver_tier`, `hardware_label`, `execution_mode`, and `qos_job_ids`, the IDs of the device jobs that a QPU job started (an empty list for classical jobs).
 
 ### Methods and properties
 
@@ -799,7 +799,7 @@ ComputeResource(*, ID: str, backend_name: Optional[str] = None, type: Optional[s
 
 Discoverable solver deployment for advanced resource pinning.
 
-The generated constructor signature uses the platform validation alias `ID`; `id` is also accepted. Both forms populate the public `id` field. Remaining fields: `backend_name`, `type`, `device_name`, `status`, and non-negative finite `usage_rate`.
+The generated constructor signature uses the platform validation alias `ID`; `id` is also accepted. Both forms populate the public `id` field. Remaining fields: `backend_name`, `type`, `device_name`, `status`, and non-negative finite `usage_rate`. Property `credits_per_second` returns `usage_rate` read as credits per billed second of job execution time.
 
 ## Class: `CreditQuota`
 
@@ -981,7 +981,7 @@ Subclass of `PlatformError`. Stores `status_code: int | None`, `code: str | None
 AuthenticationError(message: 'str', *, status_code: 'Optional[int]' = None, code: 'Optional[str]' = None, details: 'Any' = None) -> 'None'
 ```
 
-Subclass of `APIError` with the same constructor and attributes. Used for unverifiable local credentials and the platform client's HTTP `401` responses; other HTTP errors from `Client` remain `APIError`. A `401` with code `ACCOUNT_REVOKED` preserves the service message; other `401` responses use the SDK's API-key guidance. Obtain a free Opt API key at [QpiAI Opt](https://opt.qpiai.tech/) or a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/), according to the execution route.
+Subclass of `APIError` with the same constructor and attributes. Raised when a credential for local solving cannot be verified and when the platform answers HTTP `401` because it rejects the key. A `401` with code `ACCOUNT_REVOKED` keeps the service message; the others carry the SDK's API-key guidance. A valid key without access to the requested record raises `APIError` with `status_code=401`. Obtain a free Opt API key at [QpiAI Opt](https://opt.qpiai.tech/) or a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/), according to the execution route.
 
 ## Exception: `CapabilityError`
 
@@ -1007,7 +1007,7 @@ Return a `dict` with `error="capability_error"`, `problem_class: str`, `requeste
 JobFailedError(job_id: 'str', message: 'str') -> 'None'
 ```
 
-Subclass of `PlatformError`; stores `job_id` and formats the message as `Job {job_id} failed: {message}`.
+Subclass of `PlatformError`. Stores the Opt `job_id` and formats the message as `Job {job_id} failed: {message}`. For failures raised from job records, `problem_id: str | None` is the reported problem ID and `qos_job_ids: tuple[str, ...]` the IDs of the device jobs that a QPU job started. They default to `None` and an empty tuple.
 
 ## Exception: `JobCancelledError`
 
@@ -1015,7 +1015,7 @@ Subclass of `PlatformError`; stores `job_id` and formats the message as `Job {jo
 JobCancelledError(job_id: 'str', message: 'str' = 'cancelled') -> 'None'
 ```
 
-Subclass of `PlatformError`; stores `job_id` and formats the message as `Job {job_id} was cancelled: {message}`.
+Subclass of `PlatformError`. Stores the Opt `job_id` and formats the message as `Job {job_id} was cancelled: {message}`. The `problem_id` and `qos_job_ids` fields follow the same contract as `JobFailedError`.
 
 ## Exception: `LocalLimitExceeded`
 
@@ -1046,7 +1046,7 @@ Union of completed LP, MILP, QP, QUBO, HUBO, and Ising result types. Gate-based 
 ## Class: `SolveInfo`
 
 ```text
-SolveInfo(*, problem_class: Literal['LP', 'MILP', 'QP', 'QUBO', 'HUBO', 'ISING'], execution_mode: Literal['local', 'platform'], provider: str, solver: str | None = None, method: str | None = None, termination: Literal['optimal', 'completed', 'limit_reached', 'infeasible', 'unbounded', 'failed', 'unknown'], has_usable_solution: bool, solution_feasible: bool | None, optimality_proven: bool | None, guarantee: Literal['global_optimum', 'best_found', 'best_bound', 'feasible_only', 'infeasibility_proven', 'unboundedness_proven', 'none', 'unknown'], source_objective: float | None = None, transformed: bool | None = None, settings: dict[str, int | float | str | bool] = <factory>) -> None
+SolveInfo(*, problem_class: Literal['LP', 'MILP', 'QP', 'QUBO', 'HUBO', 'ISING'], execution_mode: Literal['local', 'platform'], provider: str, solver: str | None = None, method: str | None = None, termination: Literal['optimal', 'completed', 'limit_reached', 'infeasible', 'unbounded', 'failed', 'unknown'], has_usable_solution: bool, solution_feasible: bool | None, optimality_proven: bool | None, guarantee: Literal['global_optimum', 'best_found', 'best_bound', 'feasible_only', 'infeasibility_proven', 'unboundedness_proven', 'none', 'unknown'], source_objective: float | None = None, transformed: bool | None = None, settings: dict[str, int | float | str | bool] = <factory>, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: Annotated[int | None, Ge(ge=0)] = None) -> None
 ```
 
 Common validated interpretation returned by `result.info()` and carried in ordinary result dumps as `solve_info`. Field meanings are defined in [common solve information](local-solving.md#common-solve-information).
@@ -1062,17 +1062,17 @@ Construction enforces these relationships:
 
 When attached to a result, the information must match its problem class and execution mode. A non-null `source_objective` must equal the result's objective, and a usable solution requires a non-null result solution. These checks validate the record's consistency; they do not execute a solver or independently verify its mathematical claims.
 
-Fields: `problem_class`, `execution_mode`, `provider`, `solver`, `method`, `termination`, `has_usable_solution`, `solution_feasible`, `optimality_proven`, `guarantee`, `source_objective`, `transformed`, `settings`.
+Fields: `problem_class`, `execution_mode`, `provider`, `solver`, `method`, `termination`, `has_usable_solution`, `solution_feasible`, `optimality_proven`, `guarantee`, `source_objective`, `transformed`, `settings`, and the execution fields `hardware`, `tier`, `hardware_label`, `allocation`, and `credits_used`, which equal the result's own (see [platform hardware and tier](local-solving.md#platform-hardware-and-tier)).
 
 ## Class: `IsingSolveResult`
 
 ```text
-IsingSolveResult(*, problem_class: Literal['ISING'] = 'ISING', execution_mode: Literal['local', 'platform'], job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, num_variables: typing.Annotated[int, Strict(strict=True), Ge(ge=0)], objective: float, variable_assignment: Dict[str, Union[int, float]], solution: List[int]) -> None
+IsingSolveResult(*, problem_class: Literal['ISING'] = 'ISING', execution_mode: Literal['local', 'platform'], job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: typing.Annotated[int | None, Ge(ge=0)] = None, num_variables: typing.Annotated[int, Strict(strict=True), Ge(ge=0)], objective: float, variable_assignment: Dict[str, Union[int, float]], solution: List[int]) -> None
 ```
 
 Completed Ising result. `num_variables` is a strict nonnegative integer; `solution` is a list/tuple of exactly that many finite real -1/+1 spins, excluding Booleans, normalized to Python integers. `objective` is finite and non-Boolean. `variable_assignment` maps nonempty names to finite non-Boolean numeric values and may contain decoded binary or numeric source variables. These shape checks do not independently verify the objective or source feasibility. Unknown fields and invalid values raise `pydantic.ValidationError`. Identity and timing use the [common result contract](local-solving.md#completed-result-contract).
 
-Fields: `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, `compute_time_s`, `solve_info`, `num_variables`, `objective`, `variable_assignment`, `solution`.
+Fields: `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, `compute_time_s`, `solve_info`, `hardware`, `tier`, `hardware_label`, `allocation`, `credits_used`, `num_variables`, `objective`, `variable_assignment`, `solution`. `hardware`, `tier`, `hardware_label`, and `allocation` are the strings the platform recorded and `credits_used` a non-negative integer; each is `None` for local results and when the platform record lacks it. See [platform hardware and tier](local-solving.md#platform-hardware-and-tier).
 
 ### Methods and properties
 
@@ -1095,12 +1095,12 @@ Return the common provider, method, termination, feasibility, proof, guarantee, 
 ## Class: `QPSolveResult`
 
 ```text
-QPSolveResult(*, problem_class: Literal['QP'] = 'QP', execution_mode: Literal['local'] = 'local', job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, sense: Literal['MIN', 'MAX'], status: str, model_status: str, objective: Optional[float] = None, solution: Optional[Dict[str, float]] = None, iteration_count: typing.Annotated[int, Strict(strict=True), Ge(ge=0)] = 0) -> None
+QPSolveResult(*, problem_class: Literal['QP'] = 'QP', execution_mode: Literal['local'] = 'local', job_id: str | None = None, problem_id: str | None = None, solver_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, compute_time_s: typing.Annotated[float | None, Ge(ge=0)] = None, solve_info: qpiai_opt.opt_solvers.result_base.SolveInfo | None = None, hardware: str | None = None, tier: str | None = None, hardware_label: str | None = None, allocation: str | None = None, credits_used: typing.Annotated[int | None, Ge(ge=0)] = None, sense: Literal['MIN', 'MAX'], status: str, model_status: str, objective: Optional[float] = None, solution: Optional[Dict[str, float]] = None, iteration_count: typing.Annotated[int, Strict(strict=True), Ge(ge=0)] = 0) -> None
 ```
 
 Continuous quadratic-program result, with `execution_mode="local"`. `sense` is the exact `MIN`/`MAX` literal; `status` is stripped/lowercased, while `model_status` is stripped without changing case. Both status fields must be nonempty. Optional objective and solution values are finite non-Boolean reals; solution keys are nonempty strings. `iteration_count` is a strict nonnegative integer. No incumbent is represented by `objective=None` and/or `solution=None`; inspect `info()` before using values. Unknown fields and invalid values raise `pydantic.ValidationError`. Identity and timing use the [common result contract](local-solving.md#completed-result-contract).
 
-Fields: `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, `compute_time_s`, `solve_info`, `sense`, `status`, `model_status`, `objective`, `solution`, `iteration_count`.
+Fields: `problem_class`, `execution_mode`, `job_id`, `problem_id`, `solver_time_s`, `compute_time_s`, `solve_info`, `hardware`, `tier`, `hardware_label`, `allocation`, `credits_used`, `sense`, `status`, `model_status`, `objective`, `solution`, `iteration_count`. QP solving is local only, so `hardware`, `tier`, `hardware_label`, `allocation`, and `credits_used` are always `None`.
 
 ### Methods and properties
 
@@ -1154,7 +1154,7 @@ Read-only class-to-limit mapping, including read-only nested metric mappings. Ke
 classify(problem: 'Any') -> 'str'
 ```
 
-Return `LP`, `MILP`, `QP`, `QUBO`, `HUBO`, `ISING`, or `QUBIT_HAMILTONIAN` without solving or authenticating. Accept the documented `Model`, native problem, LP/MPS path, and dictionary inputs; native `MILPProblem` returns its declared class. Hamiltonian classification requires the optional QpiAI Quantum SDK and its `QubitHamiltonian` type. A file is read to determine integrality; missing files or unsupported suffixes raise.
+Return `LP`, `MILP`, `QP`, `QUBO`, `HUBO`, `ISING`, or `QUBIT_HAMILTONIAN` without solving or authenticating. Accept the documented `Model`, native problem, LP/MPS path, and dictionary inputs; native `MILPProblem` returns its declared class. Hamiltonian classification requires the optional QpiAI Quantum SDK and its `QubitHamiltonian` type. A file is read to determine integrality; missing files, unsupported suffixes, and files with a quadratic objective raise.
 
 Classification identifies a representation; it does not fully revalidate already constructed native problems or every coefficient in a raw dictionary. Use `inspect()` for normalization and structural validation. Models use `Model.validate()` and normalize its `MIP` label to `MILP`. Conflicting or unsupported dictionary markers and ambiguous low-degree tuple-key polynomials raise `ValueError`; unsupported objects raise `TypeError`.
 
@@ -1164,9 +1164,54 @@ Classification identifies a representation; it does not fully revalidate already
 inspect(problem: 'Any', *, algorithm: 'Any' = None) -> 'dict[str, Any]'
 ```
 
-Normalize and validate the representation, then return `dict` with `problem_class: str`, `representation: str`, `metrics: dict[str,int]`, and `valid=True`. Invalid inputs raise their validation errors rather than returning `valid=False`. `representation` names the normalized input type; the metric inventory and [inspection procedure](../automation.md#inspection-operations) vary by class. Native problem inputs are revalidated; in-memory linear matrices and QP curvature are checked. Inspection does not require authentication or enforce all local size limits, and `valid=True` is not proof of feasibility or local eligibility.
+Normalize and validate the representation, then return `dict` with `problem_class: str`, `representation: str`, `metrics: dict[str,int]`, and `valid=True`. Invalid inputs raise their validation errors rather than returning `valid=False`. `representation` is the type name of the normalized input, such as `"Model"` or `"QUBOProblem"`; a file path reports its path type. The [inspection metrics](#inspection-metrics) depend on the class. Native problem inputs are revalidated; in-memory linear matrices and QP curvature are checked. Inspection does not require authentication or enforce all local size limits, and `valid=True` is not proof of feasibility or local eligibility.
 
-`algorithm=None` selects structural inspection. An explicit gate-based optimization algorithm configuration adds the validated `quantum` report, including compatibility and statically available circuit metrics. Unsupported algorithm/problem combinations raise before execution. Inspection can compile a `Model` and update its encoding/transformation state, but performs no solve or platform submission.
+`algorithm=None` selects structural inspection. An explicit gate-based optimization algorithm configuration adds the `quantum` [algorithm report](#algorithm-report). Unsupported algorithm/problem combinations raise before execution. Inspection can compile a `Model` and update its encoding/transformation state, but performs no solve or platform submission.
+
+### Inspection metrics
+
+Every metric is an `int`.
+
+| Class | Key | Meaning |
+| --- | --- | --- |
+| All | `variables` | Number of variables, or of qubits for a `QubitHamiltonian`. LP, MILP, and QP count the columns of the exported matrix, including the auxiliary columns that reformulate SOS constraints and `Mixed` and `Fraction` variables. |
+| LP, MILP | `integer_variables` | Integer and semi-integer columns, including binary ones. |
+| LP, MILP | `binary_variables` | Integer columns with bounds 0 and 1. |
+| LP, MILP, QP | `constraints`, `nonzeros` | Rows and nonzero coefficients of the constraint matrix. |
+| LP, MILP files | `file_bytes`, `uncompressed_bytes` | Size of the file as stored and after gzip decompression. The two are equal for a plain file. |
+| QP | `hessian_nonzeros` | Nonzero entries of the Hessian, with both symmetric entries counted. |
+| QUBO, HUBO, Ising | `active_variables` | Variables that occur in at least one nonzero term. |
+| QUBO, HUBO, Ising, Hamiltonian | `terms` | Nonzero terms. QUBO, HUBO, and Ising omit the constant and count each interaction once; a Hamiltonian counts its identity term. |
+| QUBO, HUBO, Ising | `degree` | Largest number of variables in one term. |
+| QUBO, HUBO, Ising | `exact_enumeration_work` | Estimated work of exhaustive enumeration; see [structural limits](local-solving.md#structural-limits). |
+| QUBO, HUBO, Ising | `annealing_work` | Estimated annealing work with the default or stored `num_reads` and `num_sweeps`. Present only when the problem is too large for local exhaustive enumeration. |
+| QUBO, HUBO | `serialized_entries` | Coefficient entries in a platform submission. A symmetric QUBO has two per interaction, and a HUBO constant counts as one. |
+| Hamiltonian | `max_locality` | Largest number of Pauli factors in one term. |
+
+### Algorithm report
+
+The `quantum` dictionary describes the algorithm on this problem before execution.
+
+| Key | Algorithms | Type and meaning |
+| --- | --- | --- |
+| `algorithm` | All | `str`; algorithm class name. |
+| `compatible` | All | `True`; an incompatible combination raises instead. |
+| `qubits` | All | `int`; register size. |
+| `hamiltonian_terms`, `linear_terms`, `quadratic_terms` | All | `int`; all Hamiltonian terms including the identity, one-qubit terms, and two-qubit terms. |
+| `max_locality` | All | `int`; largest number of Pauli factors in one term. |
+| `diagonal` | All | `bool`; whether the Hamiltonian contains only I and Z factors. |
+| `parameter_count` | QAOA, VQE, SamplingVQE | `int`; length of the parameter vector. |
+| `reps`, `parameterization` | QAOA | `int` and `str`; configured values. |
+| `mixer` | QAOA | `str`; `"x"`, `"xy"`, `"warm_start"`, or `"custom"`. |
+| `aggregation` | QAOA, SamplingVQE | `"expectation"`, or the CVaR `alpha` as a `float`. |
+| `warm_start` | QAOA | `float` or `None`; `epsilon` of the warm start. |
+| `initial_state` | QAOA | `bool`; whether an initial state or a warm start is configured. |
+| `ansatz`, `optimizer` | VQE, SamplingVQE | `str`; built-in ansatz name or `"custom"`, and optimizer name. |
+| `operator_pool`, `operator_pool_size` | ADAPTQAOA | `str` and `int`; `"single"`, `"multi"`, or `"custom"`, and the number of operators. |
+| `max_layers`, `gradient_tolerance`, `selection_gamma` | ADAPTQAOA | `int`, `float`, and `float`; configured values. |
+| `min_variables`, `eliminations_per_step` | RecursiveQAOA | `int`; configured values. |
+| `inner_qaoa` | RecursiveQAOA | `dict`; the QAOA report for the first stage. |
+| `logical_circuit` | All | `dict` with the fields of [`LogicalCircuitInfo`](api-quantum.md#class-logicalcircuitinfo), measured with every parameter set to zero. `None` for ADAPTQAOA, RecursiveQAOA, and QAOA with a custom mixer. |
 
 ## Function: `provider_capabilities`
 
@@ -1184,7 +1229,7 @@ solve(problem: 'Any', *, mode: 'str' = 'local', client: 'Client | None' = None, 
 
 Classify, normalize, and execute a supported problem, returning its class-specific completed result. `mode` is case-insensitive `local`, `platform`, or `auto`, without whitespace stripping; invalid values raise `ValueError`. `allow_platform` must be Boolean or raises `TypeError`. Without `algorithm`, local/auto execution requires an Opt `Client` and fresh online Opt verification; platform execution also requires an Opt `Client` and can consume credits. Auto fallback occurs only after `LocalLimitExceeded` and only with `allow_platform=True`; authentication, validation, infeasibility, and transport failures do not trigger it.
 
-Accepted representations, class-specific options, limits, result semantics, and failure handling are defined in [local solving and routing](local-solving.md). Local `compute_time_s` includes this entry point's normalization and result processing; platform durations remain service-reported. An explicit `algorithm` selects the gate-based optimization route with `execution` configuration and independent QCloud authentication; it rejects `algorithm=None`, Opt `Client`, auto mode, paid fallback, and solver-call options such as `time_limit` or `num_reads`. Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). `execution` without `algorithm` raises `ValueError`. See the [gate-based optimization workflow](quantum-optimization.md).
+Accepted representations, class-specific options, limits, result semantics, and failure handling are defined in [local solving and routing](local-solving.md). Local `compute_time_s` includes this entry point's normalization and result processing; platform durations remain service-reported. With `mode="platform"`, `hardware` (`"auto"`, `"cpu"`, `"gpu"`) and `tier` restrict where a classical job runs; other modes reject them. An explicit `algorithm` selects the gate-based optimization route with `execution` configuration; it rejects `algorithm=None`, auto mode, paid fallback, `tier`, and solver-call options such as `time_limit` or `num_reads`. `hardware="qpu"` with `client=` runs the circuits on a QpiAI Opt QPU under the Opt key, with no QCloud login. Local and QCloud-simulator execution reject an Opt `Client` and require a login with a free QCloud API key from [QpiAI QCloud](https://qcloud.qpiai.tech/). `execution` without `algorithm` raises `ValueError`. See the [gate-based optimization workflow](quantum-optimization.md).
 
 ## Function: `convert`
 
@@ -1257,9 +1302,9 @@ submit(problem: 'Any', *, client: 'Client', **options: 'Any') -> 'dict[str, Any]
 
 Require `client=Client(...)`, normalize a supported problem, and create platform work in one submission attempt. A missing/wrong client raises `TypeError`. LP/MILP accepts a `Model`, supported LP/MPS file path, or `MILPProblem`; local matrix dictionaries are not accepted by the platform. QUBO, HUBO, and Ising use their normalized native representations. QP and generic Hamiltonian submission raise `CapabilityError`; gate-based optimization uses the blocking algorithm route.
 
-Options follow the [platform option mapping](local-solving.md#local-options) and the corresponding [QUBO](qubo-solver.md), [HUBO](hubo-solver.md), or [MILP](milp-solver.md) submission contract. Return a JSON-safe `dict` containing `job_id: str`, normalized `status: str`, `message: str`, `problem_id: str | None`, `detected_class: str`, and `mode="platform"`. Linear submissions also contain `storage_id: str`. Ising is explicitly converted to QUBO for submission; retain the original problem for result decoding.
+Options follow the [platform option mapping](local-solving.md#local-options) and the corresponding [QUBO](qubo-solver.md), [HUBO](hubo-solver.md), or [MILP](milp-solver.md) submission contract. `hardware` and `tier` are accepted as for `solve(..., mode="platform")`. Return a JSON-safe `dict` containing `job_id: str`, normalized `status: str`, `message: str`, `problem_id: str | None`, the routing the platform reported at submission (`hardware`, `tier`, `hardware_label`, `allocation`, each `str | None`), `detected_class: str`, and `mode="platform"`. Linear submissions also contain `storage_id: str`. Ising is explicitly converted to QUBO for submission; retain the original problem for result decoding.
 
-This call can consume credits. It does not automatically retry an ambiguous failure; preserve identifiers and reconcile existing jobs before a manual retry. Validation, transport, and platform errors propagate. See the [nonblocking procedure](../automation.md#nonblocking-platform-lifecycle).
+This call can consume credits. It does not automatically retry an ambiguous failure; preserve identifiers and reconcile existing jobs before a manual retry. Validation, transport, and platform errors propagate. See the [nonblocking procedure](../automation.md#run-a-platform-job-without-waiting).
 
 ## Function: `status`
 
@@ -1267,7 +1312,7 @@ This call can consume credits. It does not automatically retry an ambiguous fail
 status(client: 'Client', job_id: 'str') -> 'dict[str, Any]'
 ```
 
-Require a `Client` and nonempty `job_id: str` accepted by `Client.get_job()`. Return `dict` with `job_id: str`, `status` as one of `pending`, `running`, `completed`, `failed`, `cancelled`, or `unknown`, `raw_status: str`, and `error: str | None`. This is a single read; it neither waits for completion nor resubmits. Transport/API errors propagate; a wrong client type raises `TypeError`.
+Require a `Client` and nonempty `job_id: str` accepted by `Client.get_job()`. Return `dict` with `job_id: str`, `status` as one of `pending`, `running`, `completed`, `failed`, `cancelled`, or `unknown`, `raw_status: str`, `error: str | None`, and the job's `hardware`, `tier`, `hardware_label`, `allocation`, and `credits_used`, each `None` when the platform has not reported it; `credits_used` stays `None` until the job completes. This is a single read; it neither waits for completion nor resubmits. Transport/API errors propagate; a wrong client type raises `TypeError`.
 
 ## Function: `result`
 
@@ -1275,9 +1320,9 @@ Require a `Client` and nonempty `job_id: str` accepted by `Client.get_job()`. Re
 result(client: 'Client', job_id: 'str', *, problem: 'Any' = None) -> 'Any'
 ```
 
-Fetch one job using `Client`. Any normalized lifecycle state other than `completed` raises `RuntimeError`, including pending, failed, and cancelled jobs. Without `problem`, return the extracted platform payload (`Any`): inline or storage-backed data, with supported result wrappers removed. That raw value is not guaranteed to be an SDK `SolveResult`.
+Fetch one job using `Client`. A pending or running job raises `RuntimeError`. A failed or cancelled one raises `JobFailedError` or `JobCancelledError` with its `job_id`, as `wait_for_job()` does. An unrecognized state raises `APIError`. Without `problem`, return the extracted platform payload (`Any`) with supported result wrappers removed, or raise `APIError` if the completed job has no payload.
 
-With `problem`, normalize the same source representation used for submission and return its typed QUBO, HUBO, Ising, or linear result, restoring source coordinates and feasibility where the supplied representation retains them. Preserve the submitted model or compiled snapshot and its decoding information; passing an edited model can change result interpretation. Unsupported QP restoration raises `CapabilityError`. Wrong client types raise `TypeError`; parsing, transport, and platform errors propagate. This call retrieves existing work and does not submit a job.
+With `problem`, normalize the source representation used for submission and return a typed QUBO, HUBO, Ising, or linear result. A job of another method than that representation's raises `ValueError`. Ising runs as QUBO. The typed result carries the job's execution fields and restores source coordinates and feasibility where the supplied representation retains them. Keep the submitted model or compiled snapshot and its decoding information to preserve that interpretation. The SDK compares `problem` with the problem registered for the job: a difference raises `ValueError`, and a registered problem that is unavailable or was updated after submission raises `APIError`. QP and `QubitHamiltonian` restoration raise `CapabilityError`. For one QPU circuit job, omit `problem` to retrieve its recorded circuit data. A wrong client type raises `TypeError`. Parsing, transport, and platform errors propagate.
 
 ## Function: `cancel`
 
@@ -1293,7 +1338,7 @@ Require `Client` and the nonempty job identifier accepted by `Client.cancel_job(
 schemas() -> 'dict[str, Any]'
 ```
 
-Return a fresh `dict[str, dict]` of JSON schemas for request envelopes, problem/configuration models, results, and platform records. Result schemas use `anyOf` and `$defs` where needed; request envelopes reject unknown outer fields. Callbacks and circuits are constructed through the Python API. Schema generation requires no credentials. See [cross-process request handling](../automation.md#schemas-and-cross-process-requests) for validation and execution.
+Return a fresh `dict[str, dict]` of JSON schemas for request envelopes, problem/configuration models, results, and platform records. Result schemas use `anyOf` and `$defs` where needed; request envelopes reject unknown outer fields. Callbacks and circuits are constructed through the Python API. Schema generation requires no credentials. See [cross-process request handling](../automation.md#pass-models-between-processes) for validation and execution.
 
 ### Schema inventory
 
@@ -1301,7 +1346,22 @@ Return a fresh `dict[str, dict]` of JSON schemas for request envelopes, problem/
 - outputs: `solve_result`, `solve_info`, `qubo_result`, `hubo_result`, `ising_result`, `qp_result`, `milp_result`, `quantum_result`, `quantum_solve_info`, `quantum_sample`, `quantum_logical_circuit`, `quantum_diagnostics`, `job`, `job_submission`, `credit_usage`, `credit_usage_by_resource`, `credit_usage_job`, `credit_resource_usage`, `credit_quota`;
 - inputs/configuration: `qubo_problem`, `hubo_problem`, `ising_problem`, `milp_problem`, `milp_solver_config`, `milp_warm_start`, `quantum_run`, `quantum_cvar`, `quantum_warm_start`, `quantum_xy_mixer`.
 
-`submit_request` contains `problem_ir`. `solve_request` does not contain `algorithm` or `execution`. Gate-based optimization configuration schemas validate `QuantumRun`, `CVaR`, `WarmStart`, and `XYMixer`; they do not serialize algorithm instances, custom callbacks, or circuits. The `solve_result` schema includes `QuantumResult` alongside the other result models; `solve_info` and `quantum_solve_info` describe their respective information models. Credentials and authenticated client/session state are excluded.
+### Request fields
+
+| Request | Field | Type and default |
+| --- | --- | --- |
+| `inspect_request`, `solve_request`, `submit_request` | `problem_ir` | Required [canonical IR](model-ir.md) object. |
+| `solve_request` | `mode` | `"local"` (default), `"platform"`, or `"auto"`, case ignored. |
+| `solve_request` | `allow_platform` | Boolean, default `false`. |
+| `solve_request` | `time_limit`, `mip_rel_gap`, `node_limit`, `num_reads`, `num_sweeps`, `seed` | Each `null` by default, with the ranges of the [local options](local-solving.md#local-options). |
+| `solve_request`, `submit_request` | `hardware` | `"auto"`, `"cpu"`, `"gpu"`, or `null` (default), case ignored. `solve_request` accepts it only with `mode="platform"`. |
+| `solve_request`, `submit_request` | `tier` | Tier name, `"auto"`, or `null` (default). `solve_request` accepts it only with `mode="platform"`. |
+| `job_request` | `job_id` | Required job ID. |
+| `feasibility_request` | `model_ir` | Required canonical IR object of a `Model`. |
+| `feasibility_request` | `values` | Required object that maps variable names to numbers. |
+| `feasibility_request` | `tolerance` | Finite non-negative number, default `1e-6`. |
+
+`solve_request` does not contain `algorithm` or `execution`. The `quantum_run` schema includes `sample_selection`. Gate-based optimization configuration schemas validate `QuantumRun`, `CVaR`, `WarmStart`, and `XYMixer`; they do not serialize algorithm instances, custom callbacks, or circuits. The `solve_result` schema includes `QuantumResult` alongside the other result models; `solve_info` and `quantum_solve_info` describe their respective information models. Credentials and authenticated client/session state are excluded.
 
 ## Class: `IsingProblem`
 

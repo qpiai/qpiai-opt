@@ -24,6 +24,14 @@
     ]
   },
   {
+    "slug": "templates",
+    "title": "Problem templates",
+    "category": "Modelling",
+    "sources": [
+      "docs/templates.md"
+    ]
+  },
+  {
     "slug": "modelling-workflows",
     "title": "Indexed variables, updates, and parameters",
     "category": "Modelling",
@@ -205,6 +213,22 @@
     "category": "Reference",
     "sources": [
       "docs/api-formats.md"
+    ]
+  },
+  {
+    "slug": "api-templates",
+    "title": "Combinatorial template API reference",
+    "category": "Reference",
+    "sources": [
+      "docs/api-templates.md"
+    ]
+  },
+  {
+    "slug": "api-templates-industrial",
+    "title": "Industrial template API reference",
+    "category": "Reference",
+    "sources": [
+      "docs/api-templates-industrial.md"
     ]
   },
   {

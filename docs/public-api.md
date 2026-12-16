@@ -8,6 +8,7 @@ This index covers the supported import namespaces. Detailed reference pages pres
 | `qpiai_opt.opt_modeller` | [Modeller API](api-modeller.md) |
 | `qpiai_opt.opt_modeller.formats` | [Representation utilities](api-formats.md) |
 | `qpiai_opt.opt_modeller.compiler` | [Binary expression lowering](api-formats.md#function-lower_expression) |
+| `qpiai_opt.opt_templates` | [Combinatorial](api-templates.md) and [industrial](api-templates-industrial.md) template APIs, and the [template guide](templates.md) |
 | `qpiai_opt.opt_solvers` | [Common solver API](api-solvers.md) |
 | `qpiai_opt.opt_solvers.qubo` | [QUBO solver API](api-qubo.md) |
 | `qpiai_opt.opt_solvers.hubo` | [HUBO solver API](api-hubo.md) |
@@ -84,6 +85,19 @@ conversion_steps = reduced.transformations
 
 The conversion records are `HUBOToQUBOConvert`, `QUBOToMILPConvert`, `MILPToQUBOConvert`, `QUBOToIsingConvert`, `HUBOToIsingConvert`, and `IsingToQUBOConvert`. Their dataclass field assignments are frozen, but nested dictionaries and retained models remain mutable. See their exact [conversion contracts](api-modeller.md#function-hubo_to_qubo), [transformation inspection](transformations.md), and [interoperability](interoperability.md).
 
+## Problem templates
+
+`qpiai_opt.opt_templates` exports 57 template classes and `Solution`, the base class of their results. The [catalogue](templates.md#catalogue) lists every class with its purpose.
+
+```python
+from qpiai_opt.opt_templates import Knapsack
+
+problem = Knapsack(values=[60, 100, 120], weights=[10, 20, 30], capacity=50)
+template_model = problem.to_model()
+```
+
+`to_model()`, `solve()`, and `interpret()` work the same way on every template. See the [common interface](api-templates.md#common-interface).
+
 ## Canonical IR
 
 `IR_VERSION`, `to_ir`, `from_ir`, `dumps`, `loads`, `dump`, and `load` expose the versioned JSON-safe process/storage representation.
@@ -95,7 +109,7 @@ serialized = dumps(model)
 restored = loads(serialized)
 ```
 
-See [canonical model IR](model-ir.md) for version and trust boundaries.
+See [canonical model IR](model-ir.md) for the schema version and round-trip guarantees.
 
 ## Common solver flow
 
@@ -117,7 +131,7 @@ See [local solving](local-solving.md).
 
 ## Automation operations
 
-`convert`, `feasibility`, `submit`, `status`, `result`, `cancel`, and `schemas` form the strict Python automation surface.
+`convert` changes a problem's representation, `feasibility` checks an assignment against a model, and `schemas` returns the JSON schemas. `submit`, `status`, `result`, and `cancel` manage a platform job without blocking.
 
 ```python
 from qpiai_opt.opt_solvers import feasibility, schemas
@@ -126,13 +140,13 @@ result_schema = schemas()["solve_result"]
 feasibility_report = feasibility(model, result.solution)
 ```
 
-`submit` is explicitly platform-only and may consume credits. See the [agent operational contract](../automation.md).
+`submit` is explicitly platform-only and may consume credits. See [Automation and agent workflows](../automation.md).
 
 ## Gate-based optimization
 
 `qpiai_opt.quantum` exports `QAOA`, `VQE`, `SamplingVQE`, `RecursiveQAOA`, `ADAPTQAOA`, `WarmStart`, `CVaR`, `XYMixer`, `QuantumRun`, `QuantumResult`, `QuantumDiagnostics`, `LogicalCircuitInfo`, `QuantumSample`, `QuantumSolveInfo`, and `build_circuit`. It also re-exports the `qpiai_quantum.Circuit`, `QubitHamiltonian`, and `QpiAIQuantumAuth` types without exposing lower-level QCloud clients or job managers.
 
-Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/) and supply it to `QpiAIQuantumAuth.login`.
+The local simulator and QCloud simulators require a free QCloud API key from [QpiAI QCloud](https://qcloud.qpiai.tech/), supplied to `QpiAIQuantumAuth.login`. QPU execution uses the Opt `Client` instead.
 
 ```python
 import os
@@ -152,7 +166,7 @@ result = solve(
 )
 ```
 
-For QCloud execution, omit `QuantumRun.device_name` for the default or supply a supported device name chosen by the user or application. `QpiAIQuantumAuth.list_compute_resources(display=False)` is a separate, optional view of the authenticated user's resources; it does not determine or validate the selection. Authentication and resource inspection remain QpiAI Quantum SDK operations, and the optimization SDK adds no account-management client. See [gate-based optimization](quantum-optimization.md) for Hamiltonian conventions, supported compositions, device selection, execution boundaries, inspection, and result semantics.
+Platform execution needs `QuantumRun.device_name` chosen by the user or application: a QPU from `client.list_solvers(hardware="qpu")`, run with `solve(..., mode="platform", client=client, hardware="qpu")` and no QCloud login, or a QCloud simulator. `QpiAIQuantumAuth.list_compute_resources(display=False)` is a separate, optional view of the authenticated user's QCloud resources; it does not determine the selection. Authentication and resource inspection remain QpiAI Quantum SDK operations, and the optimization SDK adds no account-management client. See [gate-based optimization](quantum-optimization.md) for Hamiltonian conventions, supported compositions, device selection, execution boundaries, inspection, and result semantics.
 
 ## OMMX
 

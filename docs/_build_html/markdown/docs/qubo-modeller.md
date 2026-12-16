@@ -198,7 +198,7 @@ SOS1, SOS2, and `Indicator` are not converted to QUBO. They require the linear M
 
 Binary variables need no encoding. These source domains are supported:
 
-| Source domain | QUBO behavior |
+| Source domain | QUBO behaviour |
 | --- | --- |
 | Bounded `Integer` | Exact offset plus bounded binary weights. |
 | `Fraction` | Exact fixed-point grid. |
@@ -310,7 +310,7 @@ Triplet functions:
 - aggregate duplicate terms without making the result depend on input order;
 - eliminate exact zeros;
 - reject non-integer/out-of-range indices and non-finite coefficients;
-- reject an off-diagonal split that underflows to zero.
+- reject symmetric output when an off-diagonal coefficient has no exact binary64 half; `matrix_format="upper"` stores that coefficient unchanged.
 
 `calculate_qubo_energy()` does not infer whether a dictionary is symmetric or upper; it sums every stored pair. A correct symmetric dictionary therefore stores half coefficients in both directions.
 
@@ -328,7 +328,7 @@ qubo_convert = hubo_to_qubo(
 )
 ```
 
-The converter reuses common product pairs and applies exact Rosenberg product penalties. A safe strength is computed above the complete transformed objective range. `strength=...` may be supplied but is rejected if below that minimum.
+The converter reuses common product pairs and applies exact Rosenberg product penalties. The default strength exceeds the sum of the absolute coefficients of all terms above degree two, so an inconsistent auxiliary never lowers the energy. `strength=...` may be supplied but is rejected if below that minimum.
 
 Important outputs:
 
@@ -415,7 +415,7 @@ QUBO compilation rejects:
 - continuous models without an explicit resolution;
 - an encoding beyond `max_bits`;
 - duplicate source names in one model;
-- invalid matrix formats and representation underflow.
+- invalid matrix formats, and coefficients that the selected format cannot store exactly.
 
 Import modeller exceptions from `qpiai_opt.opt_modeller.utils.exceptions`. The [modeller API reference](api-modeller.md) defines the conversion result fields and decoding contracts.
 

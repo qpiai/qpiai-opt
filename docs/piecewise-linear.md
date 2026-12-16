@@ -61,6 +61,6 @@ model.is_feasible({"load": 1.5, "cost": 2.5})  # True
 model.is_feasible({"load": 1.5, "cost": 2.4})  # False
 ```
 
-Explicitly supplied weight values are still validated. Canonical IR preserves the generated-weight role and validates that the metadata, linking equations, and SOS2 set agree before restoring source-only feasibility behavior.
+Explicitly supplied weight values are still validated. Canonical IR preserves the generated-weight role and validates that the metadata, linking equations, and SOS2 set agree before restoring source-only feasibility behaviour.
 
 Breakpoints must be finite and strictly increasing; values must be finite and have matching length. Source and output must be distinct decision variables. Their declared domains apply: an `Integer` source restricts the graph to integer source coordinates, while interpolation weights remain continuous. The method represents continuous piecewise-linear graphs.

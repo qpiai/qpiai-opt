@@ -2,7 +2,7 @@
 
 ## Installation
 
-QpiAI Opt supports CPython 3.10–3.14 on Linux, macOS, and Windows.
+QpiAI Opt supports CPython 3.11–3.14 on Linux, macOS, and Windows.
 
 ```bash
 python -m pip install qpiai-opt
@@ -16,9 +16,11 @@ python -m pip install "qpiai-opt[ommx]"
 python -m pip install "qpiai-opt[all]"
 ```
 
-The `quantum` extra installs the pinned `qpiai-quantum==0.3.0` integration; `ommx` installs the OMMX bridge; `all` installs both. Gate-based optimization requires QCloud authentication. Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). Installing the extra does not change default solve routing. Optional packages follow their own wheel support. See [package support](package-metadata.md).
+The `quantum` extra installs the pinned `qpiai-quantum==0.8.0` integration; `ommx` installs the OMMX bridge; `all` installs both. Gate-based optimization on a QPU uses the Opt key and needs no QCloud login. On the local simulator or a QCloud simulator it requires a free QCloud API key from [QpiAI QCloud](https://qcloud.qpiai.tech/). Installing the extra does not change default solve routing. Optional packages follow their own wheel support. See [package support](package-metadata.md).
 
 ## Build a first model
+
+For a standard problem such as vehicle routing, job-shop scheduling, or bin packing, a [problem template](templates.md) builds the model from your data. The steps below build one directly.
 
 Create variables, a model, an objective, and constraints. Variables are instances: use `Continuous("x", 0, 10)`, not the `Continuous` class itself.
 

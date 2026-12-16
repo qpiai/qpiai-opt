@@ -43,8 +43,8 @@ from .providers import ProviderCapabilities
 from .qubo import QUBOSolver
 from .qubo.models import QUBOProblem, _validated_qubo_problem
 from .result_base import (
+    _EXECUTION_FIELDS,
     _attach_solve_info,
-    _attach_transformed_linear_info,
     _validated_result_update,
 )
 from .results import IsingSolveResult, SolveResult
@@ -165,6 +165,8 @@ def _platform_options(
             "experiment_id",
             "experiment_name",
             "compute_resource_id",
+            "hardware",
+            "tier",
         },
         "ISING": {
             "queue",
@@ -175,6 +177,8 @@ def _platform_options(
             "experiment_id",
             "experiment_name",
             "compute_resource_id",
+            "hardware",
+            "tier",
         },
         "HUBO": {
             "queue",
@@ -185,6 +189,8 @@ def _platform_options(
             "experiment_id",
             "experiment_name",
             "compute_resource_id",
+            "hardware",
+            "tier",
             "solver_config",
             "num_reads",
             "num_sweeps",
@@ -206,6 +212,8 @@ def _platform_options(
             "compute_resource_id",
             "workspace_id",
             "project_id",
+            "hardware",
+            "tier",
         },
         "MILP": {
             "config",
@@ -219,6 +227,8 @@ def _platform_options(
             "compute_resource_id",
             "workspace_id",
             "project_id",
+            "hardware",
+            "tier",
         },
     }
     if not blocking:
@@ -246,7 +256,10 @@ def _path_report(path: Path) -> tuple[str, dict[str, int]]:
     metadata = read_linear_file_metadata(path)
     return metadata.problem_class, {
         "file_bytes": metadata.file_bytes,
+        "uncompressed_bytes": metadata.uncompressed_bytes,
         "variables": metadata.variables,
+        "integer_variables": metadata.integer_variables,
+        "binary_variables": metadata.binary_variables,
         "constraints": metadata.constraints,
         "nonzeros": metadata.nonzeros,
     }
@@ -341,7 +354,8 @@ def _normalize(problem: Any, problem_class: str) -> Any:
         return _validated_hubo_problem(problem)
     if isinstance(problem, IsingProblem):
         validated = IsingProblem.model_validate(problem.model_dump())
-        validated._source_model = problem._source_model
+        if problem._compiled_terms is not None and validated._term_state() == problem._compiled_terms:
+            validated._source_model, validated._compiled_terms = problem._source_model, problem._compiled_terms
         return validated
     if isinstance(problem, MILPProblem):
         return MILPProblem(
@@ -446,16 +460,23 @@ class PlatformProvider:
             raise TypeError("platform solving requires a Client")
         self.client = client
 
-    def solve(self, problem: Any, *, problem_class: str, **options: Any) -> SolveResult:
+    def solve(self, problem: Any, *, problem_class: str | None, **options: Any) -> SolveResult:
         """Solve one classified problem through its platform solver."""
 
+        if isinstance(problem, (str, Path)):
+            solver = MILPSolver(client=self.client)
+            metadata = solver._platform_file_metadata(problem)
+            return solver._solve(
+                problem,
+                source_metadata=metadata,
+                **_platform_options(metadata.problem_class, options, blocking=True),
+            )
         if problem_class == "QP":
             raise _platform_qp_error()
         if isinstance(problem, MILPProblem):
             problem, options = problem._execution_input(options, mode="platform")
         options = _platform_options(problem_class, options, blocking=True)
         ising_origin = None
-        source_model = problem if isinstance(problem, Model) else None
         if problem_class == "ISING":
             if isinstance(problem, Model):
                 ising = problem.compile(target="ISING")
@@ -505,6 +526,7 @@ class PlatformProvider:
                     variable_assignment=variable_assignment,
                     job_id=platform_result.job_id,
                     problem_id=platform_result.problem_id,
+                    **{name: getattr(platform_result, name) for name in _EXECUTION_FIELDS},
                 )
                 source_feasible = (
                     ising_origin._source_model.is_feasible(variable_assignment)
@@ -531,34 +553,16 @@ class PlatformProvider:
             platform_result = HUBOSolver(client=self.client).solve(problem, **options)
             return platform_result
         elif problem_class in {"LP", "MILP"}:
+            solver = MILPSolver(client=self.client)
             if isinstance(problem, Model):
                 with tempfile.TemporaryDirectory(prefix="qpiai-opt-") as directory:
                     path = Path(directory) / "model.lp"
                     problem.to_lp_file(path)
-                    platform_result = MILPSolver(client=self.client).solve(str(path), **options)
+                    return solver._solve(str(path), source_model=problem, **options)
             elif isinstance(problem, (str, Path)):
-                platform_result = MILPSolver(client=self.client).solve(str(problem), **options)
+                return solver.solve(str(problem), **options)
             else:
                 raise _platform_linear_input_error(problem_class)
-            update = {"problem_class": problem_class}
-            if source_model is not None:
-                update["sense"] = source_model.sense
-                if platform_result.solution is not None:
-                    update["objective"] = float(
-                        source_model.evaluate_objective(platform_result.solution)
-                    )
-            decoded_result = _validated_result_update(platform_result, **update)
-            if source_model is None:
-                return decoded_result
-            source_feasible = (
-                source_model.is_feasible(platform_result.solution)
-                if platform_result.solution is not None
-                else None
-            )
-            return _attach_transformed_linear_info(
-                decoded_result,
-                source_feasible=source_feasible,
-            )
         else:  # pragma: no cover - guarded by classify
             raise CapabilityError(
                 problem_class,
@@ -605,6 +609,11 @@ def inspect(problem: Any, *, algorithm: Any = None) -> dict[str, Any]:
         problem_class = classify(problem)
         normalized = _normalize(problem, problem_class)
 
+    if algorithm is not None and problem_class == "QP":
+        from ..quantum.core import algorithm_report
+
+        algorithm_report(normalized, algorithm)
+
     representation = type(normalized).__name__
     if isinstance(normalized, MILPProblem):
         normalized = normalized.model if normalized.model is not None else normalized.model_path
@@ -637,6 +646,11 @@ def inspect(problem: Any, *, algorithm: Any = None) -> dict[str, Any]:
         arrays = _validated_linear_arrays(data, allow_empty=isinstance(normalized, Model))
         metrics = {
             "variables": int(arrays.objective.size),
+            # HiGHS integrality codes 1 and 3 are integer and semi-integer columns.
+            "integer_variables": int(np.isin(arrays.integrality, (1, 3)).sum()),
+            "binary_variables": int(np.count_nonzero(
+                (arrays.integrality == 1) & (arrays.lower_bounds == 0) & (arrays.upper_bounds == 1)
+            )),
             "constraints": int(arrays.matrix.shape[0]),
             "nonzeros": int(arrays.matrix.nnz),
         }
@@ -672,6 +686,9 @@ def inspect(problem: Any, *, algorithm: Any = None) -> dict[str, Any]:
         metrics = _polynomial_metrics(polynomial)
         if declared_over_limit:
             metrics["variables"] = normalized.num_variables
+        # Platform tier limits count the dictionary entries sent, not the merged terms.
+        if polynomial.serialized_entries is not None:
+            metrics["serialized_entries"] = polynomial.serialized_entries
         stored_config = _local_stored_config(normalized)
         use_exact = (
             metrics["active_variables"] <= NATIVE_EXACT_MAX_VARIABLES
@@ -722,6 +739,20 @@ def solve(
     execution_supplied = "execution" in options
     algorithm = options.pop("algorithm", None)
     execution = options.pop("execution", None)
+    for name in ("node_limit", "num_reads", "num_sweeps", "seed"):
+        value = options.get(name)
+        if isinstance(value, float) and value.is_integer():
+            options[name] = int(value)
+    for key in ("hardware", "tier"):
+        if options.get(key) is None:
+            options.pop(key, None)
+    if mode != "platform" and (
+        options.get("hardware") is not None or options.get("tier") is not None
+    ):
+        raise ValueError(
+            "hardware= and tier= choose where QpiAI Platform runs a job; "
+            "add mode='platform' to solve on the platform"
+        )
     if algorithm_supplied:
         if algorithm is None:
             raise TypeError("algorithm must be a gate-based optimization algorithm configuration, not None")
@@ -731,6 +762,8 @@ def solve(
             )
         from ..quantum.core import run_algorithm
 
+        hardware = options.pop("hardware", None)
+        tier = options.pop("tier", None)
         if options:
             raise ValueError(
                 "gate-based optimization call contains unsupported options: " + ", ".join(sorted(options))
@@ -747,11 +780,17 @@ def solve(
             mode=mode,
             execution=execution,
             client=client,
+            hardware=hardware,
+            tier=tier,
         )
         result.compute_time_s = (time.perf_counter_ns() - compute_started_ns) / 1_000_000_000.0
         return result
     if execution_supplied:
         raise ValueError("execution= is valid only when algorithm= selects a quantum algorithm")
+    if mode == "platform" and isinstance(problem, (str, Path)):
+        if client is None:
+            raise ValueError("mode='platform' requires client=Client(...)")
+        return PlatformProvider(client).solve(problem, problem_class=None, **options)
     problem_class = classify(problem)
     normalized = _normalize(problem, problem_class)
     if problem_class == "QUBIT_HAMILTONIAN":

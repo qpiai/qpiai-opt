@@ -1,6 +1,6 @@
 # Indexed variables, updates, and parameters
 
-Use indexed variables to construct structured models, then update coefficients, bounds, and right-hand sides through the same `Model`. The next conversion or solve uses the updated values.
+Use indexed variables to construct structured models, then update coefficients, bounds, and right-hand sides through the same `Model`. The next conversion or solve uses the updated values. The [problem templates](templates.md) build models for common problems from their data.
 
 ## Expression arithmetic
 

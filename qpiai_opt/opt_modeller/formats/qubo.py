@@ -153,9 +153,10 @@ def _format_canonical_upper_triplets(
     symmetric_cols = np.concatenate((cols, rows[off_diagonal]))
     first_values = coefficients.copy()
     first_values[off_diagonal] /= 2.0
-    if np.any((coefficients[off_diagonal] != 0.0) & (first_values[off_diagonal] == 0.0)):
+    if np.any(first_values[off_diagonal] * 2 != coefficients[off_diagonal]):
         raise InvalidQUBOError(
-            "QUBO symmetrization underflowed an off-diagonal coefficient; rescale the model"
+            "QUBO symmetrization cannot split an off-diagonal coefficient exactly; "
+            "use matrix_format='upper' or rescale the model"
         )
     symmetric_values = np.concatenate((first_values, coefficients[off_diagonal] / 2.0))
     order = np.lexsort((symmetric_cols, symmetric_rows))

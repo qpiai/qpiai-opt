@@ -7,11 +7,11 @@ Search [existing issues](https://github.com/qpiai/qpiai-opt/issues), then [open 
 - `python --version` and `python -m pip show qpiai-opt`;
 - operating system and architecture;
 - the smallest (credential-free) reproducer;
-- expected vs. actual behavior;
+- expected vs. actual behaviour;
 - complete traceback with API keys, entity IDs, URLs, and private model data redacted;
 - whether execution was `local`, `platform`, or `auto`.
 
-For solver behavior, include `type(result).__name__`, `result.model_dump(mode="json")`, the problem classification, and a canonical IR or LP/MPS reproducer only when it contains no confidential data.
+For solver behaviour, include `type(result).__name__`, `result.model_dump(mode="json")`, the problem classification, and a canonical IR or LP/MPS reproducer only when it contains no confidential data.
 
 ## Security policy
 

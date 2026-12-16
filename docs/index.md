@@ -1,13 +1,14 @@
 # QpiAI Opt user manual
 
-Start with installation and the modelling workflow, then use the chapter for the problem class returned by `classify(model)`. The API references define signatures, parameters, return types, and errors.
+Start with installation. If your problem is in the [template catalogue](templates.md#catalogue), solve it from its data; otherwise build a model and use the chapter for the problem class returned by `classify(model)`. The API references define signatures, parameters, return types, and errors.
 
 ## Part I: Getting started
 
 1. [Install, build a first model, and solve it](getting-started.md)
-2. [Choose a problem class and modelling workflow](modelling-workflows.md)
-3. [Choose local, platform, or local-first execution](local-solving.md#modes)
-4. [Read solve result](local-solving.md#completed-result-contract)
+2. [Solve a common problem with a template](templates.md)
+3. [Build and update a model](modelling-workflows.md)
+4. [Choose local, platform, or local-first execution](local-solving.md#modes)
+5. [Read the solve result](local-solving.md#completed-result-contract)
 
 The first complete workflow is:
 
@@ -31,6 +32,12 @@ assignment = result.solution  # {"x": 1.0, "y": 0.0}
 ```
 
 ## Part II: Modelling
+
+### Problem templates
+
+- [Template guide and catalogue](templates.md)
+- [Combinatorial template reference](api-templates.md)
+- [Industrial template reference](api-templates-industrial.md)
 
 ### Shared modelling language
 
@@ -78,6 +85,11 @@ Local QUBO, HUBO, and Ising use their native representations. HUBO is not conver
 ## Part V: Reference and project operation
 
 - [Public Python API index](public-api.md)
+- [Modeller API](api-modeller.md)
+- [Common solver API](api-solvers.md), with [QUBO](api-qubo.md), [HUBO](api-hubo.md), and [MILP](api-milp.md) solver APIs
+- [Template API](api-templates.md) and [industrial template API](api-templates-industrial.md)
+- [Exceptions](exceptions.md)
+- [Package metadata and system support](package-metadata.md)
 - [Gate-based optimization algorithm, configuration, and result API](api-quantum.md)
 - [Representation utility signatures](api-formats.md)
 - [Result schemas and units](local-solving.md#completed-result-contract)

@@ -1,26 +1,54 @@
 """Validated polynomial expressions over optimization variables."""
 
+import copyreg
 import math
 import numbers
 from collections.abc import Mapping
-from copy import copy
+from copy import copy, deepcopy
 from fractions import Fraction
 
 import numpy as np
 
-from .._numeric import finite_fsum, is_finite_real
+from .._numeric import finite_fsum, finite_sum_products, fsum_by_key, is_finite_real
 from .utils.exceptions import InvalidExpressionError, NonlinearExpressionError
 from .variables import Variable
 
 _MAX_TERM_FACTORS = 100_000
 _MAX_MULTIPLICATION_WORK = 100_000
+_EMPTY_COEFFICIENTS = np.empty(0, dtype=np.float64)
+_EMPTY_INDICES = np.empty((0, 2), dtype=np.int64)
+_EMPTY_COEFFICIENTS.setflags(write=False)
+_EMPTY_INDICES.setflags(write=False)
+
+
+def _factor_key(factor):
+    return factor.name, factor.var_type, id(factor)
+
+
+def _canonical_factors(factors):
+    """Return the canonical factor tuple that ``Term`` would store for ``factors``."""
+
+    if len(factors) == 2:
+        first, second = factors
+        if first.var_type == "BINARY" and second.var_type == "BINARY":
+            if first is second:
+                return (first,)
+            return (first, second) if _factor_key(first) < _factor_key(second) else (second, first)
+    elif len(factors) < 2:
+        return tuple(factors)
+    return Term(1.0, factors).variables
 
 
 def _is_real(value):
+    kind = type(value)
+    if kind is float or kind is int:
+        return True
     return isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_))
 
 
 def _finite_float(value, description):
+    if type(value) is float and math.isfinite(value):
+        return value
     if not _is_real(value):
         raise InvalidExpressionError(f"{description} must be a real number, got {value!r}")
     try:
@@ -64,6 +92,31 @@ def _finite_quotient(dividend, divisor, description):
     return result
 
 
+def _exact_contribution_sum(values):
+    return sum(map(Fraction.from_float, values), Fraction())
+
+
+def _float_contributions(value, description):
+    """Keep the rounding residual of an exact polynomial coefficient."""
+
+    parts = [_finite_exact(value, description)]
+    remaining = value - Fraction.from_float(parts[0])
+    while abs(remaining) >= math.ulp(0.0):
+        part = _finite_exact(remaining, description)
+        parts.append(part)
+        remaining -= Fraction.from_float(part)
+    return parts
+
+
+def _scale_contributions(values, scalar, description, *, divide=False):
+    if len(values) == 1:
+        operation = _finite_quotient if divide else _finite_product
+        return (operation(values[0], scalar, description),)
+    exact = _exact_contribution_sum(values)
+    scalar = Fraction.from_float(scalar)
+    return _float_contributions(exact / scalar if divide else exact * scalar, description)
+
+
 class Term:
     """A coefficient multiplied by zero or more decision variables."""
 
@@ -71,6 +124,13 @@ class Term:
 
     def __init__(self, coefficient, variables):
         normalized = _finite_float(coefficient, "Coefficient")
+        if type(variables) in (tuple, list) and len(variables) == 1:
+            (variable,) = variables
+            if isinstance(variable, Variable):
+                self._coefficient = normalized
+                self._coefficient_contributions = (normalized,)
+                self._variables = (variable,)
+                return
         try:
             raw_factors = iter(variables)
         except TypeError as exc:
@@ -102,12 +162,36 @@ class Term:
         factors = tuple(
             sorted(
                 (*binary_factors.values(), *spin_factors.values(), *other_factors),
-                key=lambda factor: (factor.name, factor.var_type, id(factor)),
+                key=_factor_key,
             )
         )
         self._coefficient = normalized
         self._coefficient_contributions = (normalized,)
         self._variables = factors
+
+    @classmethod
+    def _from_canonical(cls, coefficient, variables):
+        """Build a term from a finite float and an already canonical factor tuple."""
+
+        term = cls.__new__(cls)
+        term._coefficient = coefficient
+        term._coefficient_contributions = (coefficient,)
+        term._variables = variables
+        return term
+
+    def __deepcopy__(self, memo):
+        clone = type(self).__new__(type(self))
+        memo[id(self)] = clone
+        clone._coefficient = self._coefficient
+        clone._coefficient_contributions = self._coefficient_contributions
+        clone._variables = tuple(deepcopy(variable, memo) for variable in self._variables)
+        # A subclass may keep its own state in further slots or an instance dictionary.
+        for name in copyreg._slotnames(type(self)):
+            if name not in Term.__slots__ and hasattr(self, name):
+                setattr(clone, name, deepcopy(getattr(self, name), memo))
+        if hasattr(self, "__dict__"):
+            clone.__dict__.update(deepcopy(self.__dict__, memo))
+        return clone
 
     @classmethod
     def _from_contributions(cls, contributions, variables):
@@ -130,12 +214,24 @@ class Term:
         return term
 
     def _scaled(self, factor):
-        return type(self)(
-            _finite_product(self.coefficient, factor, "Term coefficient scaling"),
-            self.variables,
-        )
+        if len(self._coefficient_contributions) > 1:
+            return type(self)._from_contributions(
+                _scale_contributions(self._coefficient_contributions, factor, "Term coefficient scaling"),
+                self.variables,
+            )
+        coefficient = _finite_product(self.coefficient, factor, "Term coefficient scaling")
+        if type(self) is Term:
+            # Stored factors are canonical, so canonicalizing them again is the identity.
+            return Term._from_canonical(coefficient, self._variables)
+        return type(self)(coefficient, self.variables)
 
     def _divided(self, divisor):
+        if len(self._coefficient_contributions) > 1:
+            return type(self)._from_contributions(
+                _scale_contributions(self._coefficient_contributions, divisor,
+                                     "Term coefficient division", divide=True),
+                self.variables,
+            )
         return type(self)(
             _finite_quotient(self.coefficient, divisor, "Term coefficient division"),
             self.variables,
@@ -167,9 +263,6 @@ class Expression:
             self._terms = list(terms) if terms is not None else []
         except TypeError as exc:
             raise InvalidExpressionError("Expression terms must be an iterable") from exc
-        self._coeffs = np.empty(0, dtype=np.float64)
-        self._var_indices = np.empty((0, 2), dtype=np.int64)
-        self._variables = {}
         self._normalize_symbolic_terms()
         self._refresh_vectorized_storage()
 
@@ -206,43 +299,119 @@ class Expression:
         if constant_contributions is not None:
             instance._set_constant_contributions(constant_contributions)
         nonzero = coeffs != 0.0
-        instance._coeffs = coeffs[nonzero]
-        instance._var_indices = indices[nonzero]
-        instance._coeffs.setflags(write=False)
-        instance._var_indices.setflags(write=False)
+        coeffs = coeffs[nonzero]
+        indices = indices[nonzero]
+        coeffs.setflags(write=False)
+        indices.setflags(write=False)
         instance._terms = None if terms is None else list(terms)
-        instance._variables = dict(variables or {})
+        instance._set_storage(arrays=(coeffs, indices), variables=dict(variables or {}))
         return instance
+
+    @classmethod
+    def _from_term(cls, term):
+        """Return ``Expression(terms=[term])`` for one canonical term with factors."""
+
+        if type(term) is not Term or not term._variables or term._coefficient == 0.0:
+            return cls(terms=[term])
+        instance = cls.__new__(cls)
+        instance._constant = 0.0
+        instance._constant_contributions = (0.0,)
+        instance._terms = [term]
+        instance._set_storage()
+        return instance
+
+    @classmethod
+    def _from_binary_product(cls, term, coefficient, first, second, variables):
+        """Wrap one binary variable product, keeping its row as given without NumPy work."""
+
+        instance = cls.__new__(cls)
+        instance._constant = 0.0
+        instance._constant_contributions = (0.0,)
+        instance._terms = [term]
+        instance._set_storage(
+            entries=[(coefficient, first, second)] if coefficient != 0.0 else [],
+            variables=variables,
+            vectorizable=True,
+        )
+        return instance
+
+    @classmethod
+    def _vectorized_sum(cls, expressions, constant_contributions):
+        """Concatenate binary quadratic expressions in order, as one vectorized expression."""
+
+        coefficient_chunks = []
+        index_chunks = []
+        coefficients = []
+        rows = []
+        variables = {}
+
+        def flush():
+            if coefficients:
+                coefficient_chunks.append(np.array(coefficients, dtype=np.float64))
+                index_chunks.append(np.array(rows, dtype=np.int64))
+                coefficients.clear()
+                rows.clear()
+
+        for expression in expressions:
+            arrays = expression._array_storage
+            if arrays is None:
+                for coefficient, first, second in expression._entries():
+                    coefficients.append(coefficient)
+                    rows.append((first, second))
+            else:
+                flush()
+                coefficient_chunks.append(arrays[0])
+                index_chunks.append(arrays[1])
+            variables.update(expression._variables)
+        flush()
+        return cls._from_vectorized(
+            np.concatenate(coefficient_chunks) if coefficient_chunks else _EMPTY_COEFFICIENTS,
+            np.concatenate(index_chunks, axis=0) if index_chunks else _EMPTY_INDICES,
+            constant_contributions=constant_contributions,
+            variables=variables,
+        )
 
     def _normalize_symbolic_terms(self):
         grouped = {}
         constant_contributions = list(self._constant_contributions)
         for raw_term in self._terms:
             term = raw_term
-            if not hasattr(term, "coefficient") or not hasattr(term, "variables"):
-                raise InvalidExpressionError("terms must contain Term-compatible objects")
-            coefficient = _finite_float(term.coefficient, "Coefficient")
-            contributions = getattr(term, "_coefficient_contributions", (coefficient,))
-            variables = list(term.variables)
-            if any(not isinstance(variable, Variable) for variable in variables):
-                raise InvalidExpressionError("Every term factor must be a decision variable")
+            if type(term) is Term:
+                # A Term is already canonical, so it is its own normalized form.
+                coefficient = term._coefficient
+                contributions = term._coefficient_contributions
+                canonical_variables = term._variables
+            else:
+                if not hasattr(term, "coefficient") or not hasattr(term, "variables"):
+                    raise InvalidExpressionError("terms must contain Term-compatible objects")
+                coefficient = _finite_float(term.coefficient, "Coefficient")
+                contributions = getattr(term, "_coefficient_contributions", (coefficient,))
+                variables = list(term.variables)
+                if any(not isinstance(variable, Variable) for variable in variables):
+                    raise InvalidExpressionError("Every term factor must be a decision variable")
+                if coefficient == 0.0:
+                    continue
+                canonical_variables = Term(coefficient, variables).variables if variables else ()
+                term = None
             if coefficient == 0.0:
                 continue
-            if not variables:
+            if not canonical_variables:
                 constant_contributions.extend(contributions)
                 continue
-            normalized_term = Term(coefficient, variables)
-            if not normalized_term.variables:
-                constant_contributions.extend(contributions)
-                continue
-            key = tuple(id(variable) for variable in normalized_term.variables)
-            if key not in grouped:
-                grouped[key] = [normalized_term.variables, []]
-            grouped[key][1].extend(contributions)
+            # Factors are ordered by name when a term is built, and names can change later,
+            # so a monomial is identified by its factors regardless of their order.
+            key = tuple(sorted(map(id, canonical_variables)))
+            group = grouped.get(key)
+            if group is None:
+                grouped[key] = [canonical_variables, list(contributions), term]
+            else:
+                group[1].extend(contributions)
+                group[2] = None
 
         normalized = []
-        for variables, coefficients in grouped.values():
-            term = Term._from_contributions(coefficients, variables)
+        for variables, coefficients, source in grouped.values():
+            # A lone canonical Term already holds the aggregate of its contributions.
+            term = source if source is not None else Term._from_contributions(coefficients, variables)
             if term.coefficient != 0.0:
                 normalized.append(term)
         self._terms = normalized
@@ -283,55 +452,123 @@ class Expression:
     def _can_vectorize(self):
         if self._terms is None:
             return True
-        return all(
-            (indices := self._binary_term_indices(term)) is not None and len(indices) <= 2
-            for term in self._terms
-        )
+        if self._vectorizable is None:
+            self._vectorizable = all(
+                (indices := self._binary_term_indices(term)) is not None and len(indices) <= 2
+                for term in self._terms
+            )
+        return self._vectorizable
+
+    # Binary quadratic storage is derived from the terms on first use: one row per
+    # coefficient contribution, ``-1`` for an absent factor.
+    def _set_storage(self, *, arrays=None, entries=None, variables=None, vectorizable=None):
+        self._array_storage = arrays
+        self._entry_storage = entries
+        self._variable_storage = variables
+        self._vectorizable = vectorizable
+        # True when _terms is only a cached view of the arrays.
+        self._terms_from_arrays = False
+
+    def __deepcopy__(self, memo):
+        clone = type(self).__new__(type(self))
+        memo[id(self)] = clone
+        state = dict(self.__dict__)
+        if state["_terms_from_arrays"]:
+            state.update(_terms=None, _terms_from_arrays=False, _vectorizable=None)
+        clone.__dict__.update(deepcopy(state, memo))
+        clone._restore_vector_indices()
+        # A subclass may keep its own state in slots.
+        for name in copyreg._slotnames(type(self)):
+            if hasattr(self, name):
+                setattr(clone, name, deepcopy(getattr(self, name), memo))
+        return clone
+
+    def __setstate__(self, state):
+        if isinstance(state, tuple):
+            # Pickled with a subclass's slot values alongside the instance dictionary.
+            state, slots = state
+            for name, value in (slots or {}).items():
+                setattr(self, name, value)
+        if "_coeffs" in state:
+            # Restore an expression pickled before binary storage became lazy.
+            state = dict(state)
+            arrays = (state.pop("_coeffs"), state.pop("_var_indices"))
+            variables = state.pop("_variables")
+            self.__dict__.update(state)
+            self._set_storage(arrays=arrays, variables=variables)
+        else:
+            self.__dict__.update(state)
+        self._restore_vector_indices()
+
+    def _restore_vector_indices(self):
+        variables = self._variable_storage
+        if not variables:
+            return
+        indices = {old: variable.index for old, variable in variables.items()}
+        if all(old == new for old, new in indices.items()):
+            return
+        indices[-1] = -1
+        if self._entry_storage is not None:
+            self._entry_storage = [(cost, indices[first], indices[second])
+                                   for cost, first, second in self._entry_storage]
+        if self._array_storage is not None:
+            coefficients, previous = self._array_storage
+            current = np.fromiter((indices[index] for index in previous.flat), np.int64,
+                                  previous.size).reshape(previous.shape)
+            self._array_storage = coefficients, current
+        self._variable_storage = {variable.index: variable for variable in variables.values()}
 
     def _refresh_vectorized_storage(self):
         if self._terms is None:
             return
-        self._variables = {
-            variable.index: variable
-            for term in self._terms
-            for variable in term.variables
-            if variable.index is not None
-        }
-        if not self._terms or not self._can_vectorize():
-            self._coeffs = np.empty(0, dtype=np.float64)
-            self._var_indices = np.empty((0, 2), dtype=np.int64)
-            self._coeffs.setflags(write=False)
-            self._var_indices.setflags(write=False)
-            return
+        self._set_storage()
 
-        if all(len(term._coefficient_contributions) == 1 for term in self._terms):
-            coeffs = np.fromiter(
-                (term.coefficient for term in self._terms),
-                dtype=np.float64,
-                count=len(self._terms),
-            )
-            indices = np.full((len(self._terms), 2), -1, dtype=np.int64)
-            positioned_terms = enumerate(self._terms)
-        else:
-            stored_terms = [
-                (coefficient, term)
+    def _entries(self):
+        if self._entry_storage is None:
+            entries = []
+            if self._terms and self._can_vectorize():
+                for term in self._terms:
+                    indices = self._binary_term_indices(term)
+                    second = indices[1] if len(indices) == 2 else -1
+                    entries.extend(
+                        (coefficient, indices[0], second)
+                        for coefficient in term._coefficient_contributions
+                        if coefficient != 0.0
+                    )
+            self._entry_storage = entries
+        return self._entry_storage
+
+    def _arrays(self):
+        if self._array_storage is None:
+            entries = self._entries()
+            if entries:
+                coeffs = np.array([entry[0] for entry in entries], dtype=np.float64)
+                indices = np.array([entry[1:] for entry in entries], dtype=np.int64)
+                coeffs.setflags(write=False)
+                indices.setflags(write=False)
+                self._array_storage = (coeffs, indices)
+            else:
+                self._array_storage = (_EMPTY_COEFFICIENTS, _EMPTY_INDICES)
+        return self._array_storage
+
+    @property
+    def _coeffs(self):
+        return self._arrays()[0]
+
+    @property
+    def _var_indices(self):
+        return self._arrays()[1]
+
+    @property
+    def _variables(self):
+        if self._variable_storage is None:
+            self._variable_storage = {
+                variable.index: variable
                 for term in self._terms
-                for coefficient in term._coefficient_contributions
-            ]
-            coeffs = np.fromiter(
-                (coefficient for coefficient, _ in stored_terms),
-                dtype=np.float64,
-                count=len(stored_terms),
-            )
-            indices = np.full((len(stored_terms), 2), -1, dtype=np.int64)
-            positioned_terms = ((position, term) for position, (_, term) in enumerate(stored_terms))
-        for position, term in positioned_terms:
-            binary_indices = self._binary_term_indices(term)
-            indices[position, : len(binary_indices)] = binary_indices
-        self._coeffs = coeffs
-        self._var_indices = indices
-        self._coeffs.setflags(write=False)
-        self._var_indices.setflags(write=False)
+                for variable in term.variables
+                if variable.index is not None
+            }
+        return self._variable_storage
 
     def to_binary_quadratic_arrays(self):
         """Return detached coefficient/index arrays and the constant.
@@ -351,32 +588,57 @@ class Expression:
         """Return a copy of the expression's symbolic terms."""
 
         if self._terms is None:
+            variables_by_index = self._variables
             terms = []
-            for coefficient, indices in zip(self._coeffs, self._var_indices):
+            for coefficient, indices in zip(self._coeffs.tolist(), self._var_indices.tolist()):
                 variables = []
                 for index in indices:
                     if index < 0:
                         continue
-                    variable = self._variables.get(int(index))
+                    variable = variables_by_index.get(index)
                     if variable is None:
                         raise InvalidExpressionError(
                             f"Binary variable identity {int(index)} is no longer available"
                         )
                     variables.append(variable)
-                terms.append(Term(coefficient, variables))
+                if len(variables) == 1 and variables[0].var_type == "BINARY":
+                    terms.append(Term._from_canonical(coefficient, (variables[0],)))
+                elif (
+                    len(variables) == 2
+                    and variables[0] is not variables[1]
+                    and variables[0].var_type == "BINARY"
+                    and variables[1].var_type == "BINARY"
+                ):
+                    terms.append(
+                        Term._from_canonical(coefficient, tuple(sorted(variables, key=_factor_key)))
+                    )
+                else:
+                    terms.append(Term(coefficient, variables))
             self._terms = terms
+            self._vectorizable = True
+            self._terms_from_arrays = True
         return list(self._terms)
 
     def _grouped_terms(self):
+        terms = self.to_terms()
+        if len(terms) == 1 and type(terms[0]) is Term:
+            return terms if terms[0].coefficient != 0.0 else []
         grouped = {}
-        for term in self.to_terms():
-            key = tuple(id(variable) for variable in term.variables)
-            if key not in grouped:
-                grouped[key] = [term.variables, []]
-            grouped[key][1].extend(term._coefficient_contributions)
+        for term in terms:
+            key = tuple(sorted(map(id, term.variables)))
+            group = grouped.get(key)
+            if group is None:
+                grouped[key] = [term.variables, list(term._coefficient_contributions), term]
+            else:
+                group[1].extend(term._coefficient_contributions)
+                group[2] = None
         terms = []
-        for variables, contributions in grouped.values():
-            term = Term._from_contributions(contributions, variables)
+        for variables, contributions, source in grouped.values():
+            term = (
+                source
+                if source is not None and type(source) is Term
+                else Term._from_contributions(contributions, variables)
+            )
             if term.coefficient != 0.0:
                 terms.append(term)
         return terms
@@ -387,15 +649,41 @@ class Expression:
         if not isinstance(raise_on_higher_order, bool):
             raise TypeError("raise_on_higher_order must be a boolean")
         max_degree = 0
-        if self._terms is not None:
+        if self._terms is not None and not self._terms_from_arrays:
             max_degree = max((self._term_degree(term) for term in self._terms), default=0)
         elif self._var_indices.size:
-            first = self._var_indices[:, 0]
-            second = self._var_indices[:, 1]
-            if np.any((first >= 0) & (second >= 0) & (first != second)):
-                max_degree = 2
-            elif np.any(first >= 0):
-                max_degree = 1
+            # Rows are contributions, so a product counts only while its contributions do not
+            # cancel; x*x is x for a binary.
+            factors = np.sort(self._var_indices, axis=1)
+            factors[factors[:, 0] == factors[:, 1], 0] = -1
+            degrees = (factors >= 0).sum(axis=1)
+            for degree in (2, 1):
+                rows = degrees == degree
+                if not rows.any():
+                    continue
+                keys, inverse = np.unique(factors[rows], axis=0, return_inverse=True)
+                inverse = inverse.reshape(-1)
+                coefficients = self._coeffs[rows]
+                sums = np.zeros(len(keys))
+                magnitudes = np.zeros(len(keys))
+                with np.errstate(over="ignore", invalid="ignore", under="ignore"):
+                    np.add.at(sums, inverse, coefficients)
+                    np.add.at(magnitudes, inverse, np.abs(coefficients))
+                    bound = 2 * np.bincount(inverse) * np.finfo(np.float64).eps * magnitudes
+                # Resolve cancellation and overflow with the accurate grouped sum.
+                unsure = ~np.isfinite(sums) | ~np.isfinite(bound) | (np.abs(sums) <= bound)
+                nonzero = (~unsure).any()
+                if not nonzero:
+                    ambiguous = unsure[inverse]
+                    try:
+                        nonzero = any(fsum_by_key(zip(inverse[ambiguous].tolist(), coefficients[ambiguous].tolist())).values())
+                    except OverflowError:
+                        # A coefficient outside binary64 is still nonzero. Compilation
+                        # validates its magnitude after the problem has been classified.
+                        nonzero = True
+                if nonzero:
+                    max_degree = degree
+                    break
 
         if raise_on_higher_order and max_degree > 2:
             raise NonlinearExpressionError(
@@ -412,7 +700,7 @@ class Expression:
                     self._coeffs.copy(),
                     self._var_indices.copy(),
                     constant_contributions=constant_contributions,
-                    terms=None if self._terms is None else self._terms,
+                    terms=None if self._terms_from_arrays else self._terms,
                     variables=self._variables,
                 )
                 if self._can_vectorize()
@@ -426,12 +714,7 @@ class Expression:
                 *other._constant_contributions,
             )
             if self._can_vectorize() and other._can_vectorize():
-                return Expression._from_vectorized(
-                    np.concatenate((self._coeffs, other._coeffs)),
-                    np.concatenate((self._var_indices, other._var_indices), axis=0),
-                    constant_contributions=constant_contributions,
-                    variables={**self._variables, **other._variables},
-                )
+                return Expression._vectorized_sum((self, other), constant_contributions)
             return self._symbolic_with_constants(
                 self.to_terms() + other.to_terms(),
                 constant_contributions,
@@ -457,21 +740,62 @@ class Expression:
     def __mul__(self, other):
         if _is_real(other):
             factor = _finite_float(other, "Expression multiplier")
-            return Expression(
-                terms=[term._scaled(factor) for term in self._grouped_terms()],
-                constant=_finite_product(
-                    self.constant,
-                    factor,
-                    "Expression constant scaling",
-                ),
+            if factor == -1.0:
+                if self._can_vectorize():
+                    return self._from_vectorized(
+                        -self._coeffs, self._var_indices, variables=self._variables,
+                        constant_contributions=(-value for value in self._constant_contributions),
+                    )
+                return self._symbolic_with_constants(
+                    [Term._from_contributions((-v for v in term._coefficient_contributions), term.variables)
+                     for term in self.to_terms()],
+                    (-value for value in self._constant_contributions),
+                )
+            return self._symbolic_with_constants(
+                [term._scaled(factor) for term in self._grouped_terms()],
+                _scale_contributions(self._constant_contributions, factor, "Expression constant scaling"),
             )
         if isinstance(other, Variable):
+            left_terms = self._grouped_terms()
+            if len(left_terms) == 1 and not self.constant:
+                # Same result as multiplying by the variable's unit monomial expression.
+                left = left_terms[0]
+                if 2 + len(left.variables) > _MAX_MULTIPLICATION_WORK:
+                    raise InvalidExpressionError(
+                        "Expression multiplication would require too much intermediate work; "
+                        "build the polynomial from explicit terms instead"
+                    )
+                return Expression._from_term(Term._from_contributions(
+                    left._coefficient_contributions, (*left.variables, other),
+                ))
             other = other._to_expression()
         if isinstance(other, Expression):
             left_terms = self._grouped_terms()
             right_terms = other._grouped_terms()
             left_constant = self.constant
             right_constant = other.constant
+            if not right_terms and len(other._constant_contributions) == 1:
+                return self * right_constant
+            if not left_terms and len(self._constant_contributions) == 1:
+                return other * left_constant
+            if (
+                len(left_terms) == 1
+                and len(right_terms) == 1
+                and not left_constant
+                and not right_constant
+            ):
+                # A monomial product has one contribution, so no grouping is needed.
+                left, right = left_terms[0], right_terms[0]
+                if 1 + len(left.variables) + len(right.variables) > _MAX_MULTIPLICATION_WORK:
+                    raise InvalidExpressionError(
+                        "Expression multiplication would require too much intermediate work; "
+                        "build the polynomial from explicit terms instead"
+                    )
+                if len(left._coefficient_contributions) == len(right._coefficient_contributions) == 1:
+                    coefficient = _finite_product(
+                        left.coefficient, right.coefficient, "Expression coefficient multiplication"
+                    )
+                    return Expression._from_term(Term(coefficient, left.variables + right.variables))
             left_count = len(left_terms)
             right_count = len(right_terms)
             left_factors = sum(len(term.variables) for term in left_terms)
@@ -491,56 +815,49 @@ class Expression:
             grouped_products = {}
 
             def add_product(variables, left, right):
-                canonical_variables = Term(1.0, variables).variables
+                canonical_variables = _canonical_factors(variables)
                 key = tuple(id(variable) for variable in canonical_variables)
                 if key not in grouped_products:
                     grouped_products[key] = [canonical_variables, []]
                 grouped_products[key][1].append((left, right))
 
-            add_product((), left_constant, right_constant)
+            add_product((), self._constant_contributions, other._constant_contributions)
             for left in left_terms:
                 for right in right_terms:
                     add_product(
                         left.variables + right.variables,
-                        left.coefficient,
-                        right.coefficient,
+                        left._coefficient_contributions,
+                        right._coefficient_contributions,
                     )
                 if right_constant:
-                    add_product(left.variables, left.coefficient, right_constant)
+                    add_product(left.variables, left._coefficient_contributions, other._constant_contributions)
             if left_constant:
                 for right in right_terms:
-                    add_product(
-                        right.variables,
-                        left_constant,
-                        right.coefficient,
-                    )
+                    add_product(right.variables, self._constant_contributions, right._coefficient_contributions)
 
             result_terms = []
-            result_constant = 0.0
+            result_constant = (0.0,)
+            description = "Expression coefficient multiplication"
             for variables, products in grouped_products.values():
-                if len(products) == 1:
-                    coefficient = _finite_product(
-                        *products[0],
-                        "Expression coefficient multiplication",
-                    )
+                if len(products) == 1 and len(products[0][0]) == len(products[0][1]) == 1:
+                    left, right = products[0]
+                    coefficients = (_finite_product(left[0], right[0], description),)
                 else:
-                    coefficient = _finite_exact(
-                        sum(
-                            (
-                                Fraction.from_float(left) * Fraction.from_float(right)
-                                for left, right in products
-                            ),
-                            start=Fraction(),
-                        ),
-                        "Expression coefficient multiplication",
+                    value = sum(
+                        (_exact_contribution_sum(left) * _exact_contribution_sum(right)
+                         for left, right in products),
+                        Fraction(),
                     )
-                if coefficient == 0.0:
+                    coefficients = _float_contributions(value, description)
+                if not coefficients[0]:
                     continue
                 if variables:
-                    result_terms.append(Term(coefficient, variables))
+                    term = Term._from_canonical(coefficients[0], variables)
+                    term._coefficient_contributions = tuple(coefficients)
+                    result_terms.append(term)
                 else:
-                    result_constant = coefficient
-            return Expression(terms=result_terms, constant=result_constant)
+                    result_constant = coefficients
+            return self._symbolic_with_constants(result_terms, result_constant)
         return NotImplemented
 
     def __rmul__(self, other):
@@ -559,13 +876,10 @@ class Expression:
             raise ZeroDivisionError("division by zero")
         if not math.isfinite(divisor):
             raise InvalidExpressionError("Expression divisor must be finite")
-        return Expression(
-            terms=[term._divided(divisor) for term in self._grouped_terms()],
-            constant=_finite_quotient(
-                self.constant,
-                divisor,
-                "Expression constant division",
-            ),
+        return self._symbolic_with_constants(
+            [term._divided(divisor) for term in self._grouped_terms()],
+            _scale_contributions(self._constant_contributions, divisor,
+                                 "Expression constant division", divide=True),
         )
 
     def __rtruediv__(self, other):
@@ -636,9 +950,9 @@ class Expression:
             raise InvalidExpressionError(
                 "Expression values must be a mapping keyed by variable objects or names"
             )
-        contributions = [self.constant]
+        products = []
         for term in self.to_terms():
-            product = term.coefficient
+            factors = []
             for variable in term.variables:
                 if variable in values:
                     value = values[variable]
@@ -650,10 +964,10 @@ class Expression:
                     raise InvalidExpressionError(
                         f"Value for variable '{variable.name}' must be a finite real number"
                     )
-                product = _finite_product(product, float(value), "Expression evaluation")
-            contributions.append(product)
+                factors.append(float(value))
+            products.extend((coefficient, *factors) for coefficient in term._coefficient_contributions)
         try:
-            result = finite_fsum(contributions)
+            result = finite_sum_products(products, self._constant_contributions)
         except OverflowError as exc:
             raise InvalidExpressionError("Expression evaluation overflowed") from exc
         return float(result)
@@ -763,16 +1077,7 @@ def quicksum(items):
         expression._set_constant_contributions(constant_contributions)
         return expression
     if all(expression._can_vectorize() for expression in expressions):
-        return Expression._from_vectorized(
-            np.concatenate([expression._coeffs for expression in expressions]),
-            np.concatenate([expression._var_indices for expression in expressions], axis=0),
-            constant_contributions=constant_contributions,
-            variables={
-                index: variable
-                for expression in expressions
-                for index, variable in expression._variables.items()
-            },
-        )
+        return Expression._vectorized_sum(expressions, constant_contributions)
     result = Expression(
         terms=[term for expression in expressions for term in expression.to_terms()],
     )
@@ -796,6 +1101,19 @@ def dot(coefficients, variables):
     for index, variable in enumerate(variables):
         if not isinstance(variable, Variable):
             raise InvalidExpressionError(f"dot variable {index} must be a decision variable")
-    return quicksum(
-        coefficient * variable for coefficient, variable in zip(coefficients, variables)
+    if not variables:
+        return quicksum(())
+    # Same result as quicksum(coefficient * variable, ...) without per-product expressions.
+    terms = [Term(coefficient, (variable,)) for coefficient, variable in zip(coefficients, variables)]
+    if any(variable.index is None for variable in variables):
+        return Expression(terms=terms)
+    return Expression._from_vectorized(
+        np.fromiter((term.coefficient for term in terms), dtype=np.float64, count=len(terms)),
+        np.column_stack(
+            (
+                np.fromiter((variable.index for variable in variables), np.int64, len(variables)),
+                np.full(len(variables), -1, dtype=np.int64),
+            )
+        ),
+        variables={variable.index: variable for variable in variables},
     )

@@ -51,6 +51,8 @@ Records can describe domain encodings, source-to-binary weights, sense and offse
 
 A conversion object carries the transformed representation and the information needed to decode a target assignment. Preserve that object until the target result has been interpreted.
 
+Binary and spin representations use binary64. Conversion raises `InvalidQUBOError` when scaling loses a coefficient, coefficient rounding can erase a strict energy preference, or the converted offset loses an entire contribution. Solve in the source representation when conversion cannot preserve these quantities.
+
 ## HUBO to QUBO
 
 `hubo_to_qubo()` replaces higher-order products with shared binary auxiliaries and a validated product penalty.
@@ -79,7 +81,7 @@ target_value = reduced.qubo_energy(full_sample)
 decoded = reduced.decode(full_sample)
 ```
 
-`full_sample` follows `reduced.variable_names` and includes implied auxiliary bits. For a valid auxiliary assignment, `target_value` equals the sense-normalized source energy and `decoded` contains only `x`, `y`, and `z`. `strength=None` chooses the minimum safe penalty. An explicit strength below that value raises `ModelCompilationError`.
+`full_sample` follows `reduced.variable_names` and includes implied auxiliary bits. `decoded` contains only `x`, `y`, and `z`. The reduction prefers product pairs whose penalties can be added exactly. `strength=None` chooses a sufficient weight on a binary64 grid that supports the product penalty coefficients. When coefficients round, the SDK certifies that the QUBO preserves strict source energy preferences and that the product penalties still dominate. Use `original_objective()` for the source value. An insufficient strength or an uncertifiable conversion raises `ModelCompilationError`.
 
 For `sense="MAX"`, the returned QUBO is a minimizing representation of the negated source polynomial. `reduced.original_sense` records `"MAX"` and `reduced.original_objective(sample)` evaluates the original, unnegated polynomial.
 

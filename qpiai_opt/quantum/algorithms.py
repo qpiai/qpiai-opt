@@ -10,12 +10,14 @@ from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from fractions import Fraction
 from typing import Any
 
 import numpy as np
 
 from .._numeric import finite_fsum, is_finite_real
 from ..opt_modeller.converters import _IsingData
+from ..opt_solvers.exceptions import CapabilityError, _add_exception_note
 from ..opt_solvers.ising import IsingProblem
 from ..opt_solvers.local import (
     _LOCAL_RUNTIME_INSTALL_ERROR,
@@ -25,6 +27,8 @@ from ..opt_solvers.local import (
     _polynomial_metrics,
 )
 from ._shared import (
+    _LOCAL_EXECUTION_BACKEND,
+    _QPU_RUN,
     PauliOperator,
     PauliString,
     _aggregate_counts,
@@ -34,7 +38,6 @@ from ._shared import (
     _circuit_info,
     _commutator_gradient_terms,
     _compose_initial_state,
-    _counts_pauli_expectation,
     _execution_backend,
     _execution_experiment_name,
     _is_qubit_hamiltonian,
@@ -51,8 +54,8 @@ from ._shared import (
     _raw_execution_metadata,
     _rotation_angle,
     _run_circuit,
+    _sample_selection,
     _samples_and_best,
-    _seeded_legacy_numpy,
     _spin_to_bitstring,
     _statevector_expectation,
     _terms,
@@ -70,9 +73,24 @@ from .types import (
     QuantumSolveInfo,
     WarmStart,
     XYMixer,
+    _selection_guarantee,
 )
 
 _SUPPORTED_OPTIMIZERS = {"cobyla", "spsa", "nelder_mead", "powell"}
+
+
+def _diagonal_energy(terms, bitstring, n_qubits):
+    spins = _bit_to_spin(bitstring, n_qubits)
+    return finite_fsum([
+        coefficient * math.prod(-spins[qubit] for qubit, _ in operators)
+        for operators, coefficient in terms
+    ])
+
+
+def _diagonal_samples(counts, energy):
+    total = sum(counts.values())
+    return [QuantumSample(bitstring=bits, count=count, probability=count / total, internal_energy=energy(bits))
+            for bits, count in sorted(counts.items())]
 _verified_recursive_stage: ContextVar[object | None] = ContextVar(
     "qpiai_opt_verified_recursive_stage", default=None
 )
@@ -101,8 +119,10 @@ def _execution(execution: QuantumRun | None, mode: str) -> QuantumRun:
         raise ValueError("mode must be 'local' or 'platform' for gate-based optimization algorithms")
     if execution is None:
         execution = QuantumRun()
-    if not isinstance(execution, QuantumRun):
+    elif not isinstance(execution, QuantumRun):
         raise TypeError("execution must be QuantumRun")
+    else:
+        execution = QuantumRun.model_validate(execution)
     if mode == "local" and execution.timeout is not None:
         raise ValueError("QuantumRun.timeout applies only to platform execution")
     if mode == "local" and execution.device_name is not None:
@@ -114,13 +134,69 @@ def _execution(execution: QuantumRun | None, mode: str) -> QuantumRun:
             "QpiAI-QSV-Local is an in-process simulator; use mode='local' without device_name"
         )
     _quantum_types()
+    if mode == "platform" and _QPU_RUN.get() is None:
+        if execution.device_name is None:
+            raise ValueError(
+                "mode='platform' needs a QCloud simulator named in QuantumRun(device_name=...), "
+                "for example 'QpiAI-QSV-Simulator'; QPU devices run through "
+                "solve(..., mode='platform', client=client, hardware='qpu')"
+            )
+        from qpiai_quantum.jobmanager.backend import get_device_info
+
+        native_qpu = (
+            "QPU jobs run on QpiAI Opt: use solve(problem, mode='platform', "
+            "client=Client(api_key=...), hardware='qpu', algorithm=..., "
+            "execution=QuantumRun(device_name=...)); client.list_solvers(hardware='qpu') "
+            "lists the device names"
+        )
+        try:
+            device = get_device_info(execution.device_name)
+        except ValueError as exc:
+            _add_exception_note(exc, native_qpu)
+            raise
+        if device.is_hardware:
+            raise ValueError(f"{execution.device_name} is a QPU, and {native_qpu}")
     return execution
+
+
+def _require_selectable(execution: QuantumRun, problem_class: str, mode: str) -> None:
+    if execution.sample_selection == "most_likely" and problem_class == "QUBIT_HAMILTONIAN":
+        raise CapabilityError(
+            problem_class,
+            requested_mode=mode,
+            available_providers={"qpiai-quantum": ("sample_selection='best'",)},
+            reason=(
+                "sample_selection='most_likely' selects a QUBO or Ising solution, and a "
+                "QubitHamiltonian has no source solution to select"
+            ),
+        )
 
 
 def _optimizer_name(optimizer: str | Callable) -> str:
     if isinstance(optimizer, str):
         return optimizer.lower().replace("-", "_")
     return getattr(optimizer, "__name__", type(optimizer).__name__)
+
+
+def _optimizer_termination(optimizer: str | Callable, info: Mapping[str, Any], max_iterations: int) -> str:
+    """Return ``limit_reached`` when a built-in optimizer stopped at its iteration or
+    evaluation limit, and ``completed`` otherwise."""
+
+    if callable(optimizer):
+        return "completed"  # a custom optimizer reports no termination reason
+    name, status = _optimizer_name(optimizer), info.get("status")
+    if name == "cobyla":
+        from scipy import __version__ as scipy_version
+
+        # SciPy 1.16 switched COBYLA from the Fortran implementation to PRIMA.
+        version = tuple(map(int, scipy_version.split(".")[:2]))
+        limited = status == (3 if version >= (1, 16) else 2)
+    elif name in {"nelder_mead", "powell"}:
+        limited = status in {1, 2}  # SciPy: evaluation or iteration limit reached
+    else:
+        # SPSA runs to max_iterations unless it converges first.
+        limited = (info.get("nit") or 0) >= max_iterations and "converged" not in str(info.get("message", ""))
+    return "limit_reached" if limited else "completed"
 
 
 def _optional_int(value: Any) -> int | None:
@@ -170,6 +246,7 @@ def _attach_info(
     settings: Mapping[str, int | float | str | bool] | None = None,
 ) -> QuantumResult:
     usable = result.objective is not None
+    guarantee = _selection_guarantee(result.problem_class, usable, result.quantum)
     result.solve_info = QuantumSolveInfo.model_validate(
         {
             "problem_class": result.problem_class,
@@ -181,9 +258,7 @@ def _attach_info(
             "has_usable_solution": usable,
             "solution_feasible": True if usable else None,
             "optimality_proven": False,
-            "guarantee": "best_found"
-            if usable
-            else ("unknown" if result.problem_class == "QUBIT_HAMILTONIAN" else "none"),
+            "guarantee": guarantee,
             "source_objective": result.objective,
             "transformed": transformed,
             "settings": dict(settings or {}),
@@ -216,6 +291,7 @@ def _transformation_records(context: Any, *, pauli_mapping: bool) -> list[dict[s
                 "transformation": "ising_to_qubit_hamiltonian",
                 "substitution": "z = -s",
                 "exact_terms": "identity, Z, and ZZ",
+                "original_sense": context.ising.original_sense,
             }
         )
     return records
@@ -365,13 +441,21 @@ class QAOA:
             if warm_probabilities is None:
                 circuit.rx(qubit, _rotation_angle(beta, 2.0))
             else:
-                theta = 2.0 * math.asin(math.sqrt(warm_probabilities[qubit]))
-                # This is exp[-i beta(sin(theta) X + cos(theta) Z)]. The sign-equivalent
-                # literature mixer uses the negative Hamiltonian and beta -> -beta.
-                circuit.ry(qubit, -theta)
-                circuit.rz(qubit, _rotation_angle(beta, 2.0))
-                circuit.ry(qubit, theta)
+                self._apply_warm_mixer(circuit, qubit, beta, warm_probabilities[qubit])
         return circuit
+
+    @staticmethod
+    def _apply_warm_mixer(circuit, qubit, beta, probability):
+        theta = 2.0 * math.asin(math.sqrt(abs(probability)))
+        # The negative value marks a probability near one. Conjugate by X to
+        # preserve its rare complement without subtracting the angle from pi.
+        if probability < 0:
+            circuit.x(qubit)
+        circuit.ry(qubit, -theta)
+        circuit.rz(qubit, _rotation_angle(beta, 2.0))
+        circuit.ry(qubit, theta)
+        if probability < 0:
+            circuit.x(qubit)
 
     def build_circuit(
         self,
@@ -396,7 +480,9 @@ class QAOA:
             _compose_initial_state(circuit, self.initial_state, n_qubits)
         else:
             for qubit, probability in enumerate(warm_probabilities):
-                circuit.ry(qubit, 2.0 * math.asin(math.sqrt(probability)))
+                circuit.ry(qubit, 2.0 * math.asin(math.sqrt(abs(probability))))
+                if probability < 0:
+                    circuit.x(qubit)
 
         if self.parameterization == "standard":
             gammas = values[: self.reps]
@@ -440,10 +526,7 @@ class QAOA:
                         if warm_probabilities is None:
                             circuit.rx(qubit, _rotation_angle(beta, 2.0))
                         else:
-                            theta = 2.0 * math.asin(math.sqrt(warm_probabilities[qubit]))
-                            circuit.ry(qubit, -theta)
-                            circuit.rz(qubit, _rotation_angle(beta, 2.0))
-                            circuit.ry(qubit, theta)
+                            self._apply_warm_mixer(circuit, qubit, beta, warm_probabilities[qubit])
             if position != len(values):
                 raise RuntimeError("internal multi-angle parameter ordering error")
         if measurements:
@@ -466,6 +549,7 @@ class QAOA:
             else:
                 _verify_qcloud_authentication()
         context = _problem_context(problem)
+        _require_selectable(execution, context.problem_class, mode)
         ising = context.ising
         n_parameters = self.parameter_count(ising)
         initial = (
@@ -508,14 +592,17 @@ class QAOA:
             observed_counts[bitstring] += count
         _append_raw_metadata(final_raw, job_ids, qpu_metadata)
         solver_elapsed = time.perf_counter() - solver_started
-        samples, best, best_generic = _samples_and_best(context, observed_counts)
+        samples, _, best_generic = _samples_and_best(context, observed_counts)
+        best_sample, most_likely_sample, selected_sample = _sample_selection(
+            context, samples, final_counts, execution.sample_selection
+        )
         warm_probabilities, warm_metadata = self._warm_data(ising)
         diagnostics = QuantumDiagnostics(
             algorithm="QAOA",
             backend=_execution_backend(execution, mode),
             shots=execution.shots,
             optimizer=_optimizer_name(self.optimizer),
-            evaluations=_optional_int(optimizer_info.get("nfev")),
+            evaluations=len(objective_history),
             iterations=_optional_int(optimizer_info.get("nit")),
             optimized_parameters=parameters.tolist(),
             objective_history=objective_history,
@@ -525,6 +612,10 @@ class QAOA:
             ],
             counts=final_counts,
             candidates=samples,
+            sample_selection=execution.sample_selection,
+            sense=context.ising.original_sense if context.optimization_source else None,
+            best_sample=best_sample,
+            most_likely_sample=most_likely_sample,
             job_ids=job_ids,
             logical_circuit=_circuit_info(final_circuit),
             qpu_metadata=qpu_metadata,
@@ -553,8 +644,10 @@ class QAOA:
                 **warm_metadata,
             },
         )
-        if context.optimization_source and best is not None:
-            objective_value, solution, assignment = best
+        if context.optimization_source and selected_sample is not None and selected_sample.feasible:
+            objective_value = selected_sample.objective
+            solution = selected_sample.solution
+            assignment = selected_sample.variable_assignment
             result = QuantumResult(
                 problem_class=context.problem_class,
                 execution_mode=mode,
@@ -579,6 +672,7 @@ class QAOA:
             solver="QAOA",
             method="sampled variational optimization",
             transformed=context.transformed,
+            termination=_optimizer_termination(self.optimizer, optimizer_info, self.max_iterations),
             settings={"shots": execution.shots, "reps": self.reps, "parameters": n_parameters},
         )
 
@@ -661,19 +755,16 @@ class VQE:
         ansatz = solver._get_ansatz()
         if ansatz.num_qubits != n_qubits:
             raise ValueError("ansatz circuit has the wrong number of qubits")
-        parameter_count = 0
-        for operation in ansatz.icr.evolve:
-            operation_type = getattr(getattr(operation, "operation_type", None), "name", None)
-            if operation_type == "MEASURE":
-                raise ValueError("ansatz circuit cannot contain measurements")
-            if operation_type == "N_QUBIT_PARAMETRIC" and len(operation.params or []) != 1:
-                raise ValueError(
-                    "custom ansatz parametric gates must each contain exactly one bindable angle"
-                )
-            if operation_type == "N_QUBIT_PARAMETRIC":
-                parameter_count += 1
-        if parameter_count == 0:
-            raise ValueError("ansatz circuit must contain at least one bindable parameter")
+        if any(
+            getattr(getattr(operation, "operation_type", None), "name", None) == "MEASURE"
+            for operation in ansatz.icr.evolve
+        ):
+            raise ValueError("ansatz circuit cannot contain measurements")
+        if solver._parameter_count(ansatz) == 0:
+            raise ValueError(
+                "ansatz circuit must contain at least one optimizer parameter; mark angles with "
+                "qpiai_quantum.algorithms.opt.parameterize"
+            )
         return ansatz
 
     def build_circuit(
@@ -685,12 +776,7 @@ class VQE:
         hamiltonian, _, n_qubits, _ = self._input(problem)
         solver = self._solver(hamiltonian, n_qubits)
         ansatz = self._ansatz_template(solver, n_qubits)
-        expected = sum(
-            getattr(getattr(operation, "operation_type", None), "name", None)
-            == "N_QUBIT_PARAMETRIC"
-            for operation in ansatz.icr.evolve
-        )
-        values = _finite_vector(parameters, "parameters", expected)
+        values = _finite_vector(parameters, "parameters", solver._parameter_count(ansatz))
         return solver._build_circuit(ansatz, values, measure=measurements)
 
     def run(
@@ -705,19 +791,17 @@ class VQE:
         if mode == "local":
             _verify_qcloud_authentication()
         hamiltonian, terms, n_qubits, context = self._input(problem)
+        _require_selectable(
+            execution, "QUBIT_HAMILTONIAN" if context is None else context.problem_class, mode
+        )
         if context is not None and context.optimization_offset:
             hamiltonian = convert_to_qubit_hamiltonian(
                 context.problem.model_copy(update={"offset": 0.0})
             )
-            terms = _terms(hamiltonian)
         solver = self._solver(hamiltonian, n_qubits)
         ansatz_template = self._ansatz_template(solver, n_qubits)
         solver.ansatz = lambda _n_qubits, template=ansatz_template: template
-        n_parameters = sum(
-            getattr(getattr(operation, "operation_type", None), "name", None)
-            == "N_QUBIT_PARAMETRIC"
-            for operation in ansatz_template.icr.evolve
-        )
+        n_parameters = solver._parameter_count(ansatz_template)
         if solver.initial_point is not None and len(solver.initial_point) != n_parameters:
             raise ValueError(
                 f"initial_point must contain exactly {n_parameters} finite real numbers"
@@ -731,25 +815,9 @@ class VQE:
         qpu_metadata: list[dict[str, Any]] = []
         executed_circuits = []
 
-        def execute(circuit, shots=None, **_kwargs):
+        def execute(circuit, **_kwargs):
             executed_circuits.append(circuit)
-            if mode == "local":
-                _, _, _, simulator_type = _quantum_types()
-                raw = simulator_type().run(
-                    circuit,
-                    shots=shots or execution.shots,
-                    seed=execution.seed,
-                    name=execution.experiment_name,
-                )
-            else:
-                run_kwargs = {
-                    "shots": shots or execution.shots,
-                    "device_name": _execution_backend(execution, mode),
-                    "experiment_name": _execution_experiment_name(execution),
-                }
-                if execution.timeout is not None:
-                    run_kwargs["timeout"] = execution.timeout
-                raw = circuit.run(**run_kwargs)
+            raw = _run_circuit(circuit, execution, mode)
             raw_counts = getattr(raw, "counts", None)
             if isinstance(raw_counts, Mapping):
                 for bitstring, count in raw_counts.items():
@@ -766,36 +834,46 @@ class VQE:
             return raw
 
         solver._execute_circuit = execute
+        optimize_parameters, optimizer_info = solver._optimize_parameters, {}
+
+        def optimize(*args, **kwargs):
+            outcome = optimize_parameters(*args, **kwargs)
+            optimizer_info.update(outcome[2])
+            return outcome
+
+        solver._optimize_parameters = optimize
+        energy_statistics = solver._compute_counts_energy_statistics
+        solver._compute_counts_energy_statistics = lambda counts, grouped_terms: energy_statistics(
+            _validate_counts(dict(counts or {}), n_qubits), grouped_terms
+        )
         solver._compute_statevector_expectation = _statevector_expectation
-
-        def counts_expectation(counts, grouped_terms):
-            validated = _validate_counts(dict(counts or {}), n_qubits)
-            return _counts_pauli_expectation(validated, grouped_terms)
-
-        solver._compute_counts_expectation = counts_expectation
-
-        def measured_expectation(result):
-            counts = _validate_counts(dict(result.counts or {}), n_qubits)
-            return _counts_pauli_expectation(counts, terms)
-
-        solver._compute_expectation = measured_expectation
-        # This selects the upstream measurement path; execute() owns the actual backend.
-        solver_device_name = "QpiAI-QSV-Simulator" if mode == "local" else "QpiAI-QSV-Local"
+        # The in-process device name needs no device lookup; execute() owns the actual
+        # backend. The local simulator returns the statevector, so local energies are exact
+        # expectations; platform devices are measured.
         solver_started = time.perf_counter()
-        with _seeded_legacy_numpy(
-            execution.seed if self.optimizer.lower().replace("-", "_") == "spsa" else None
-        ):
-            raw = solver.run(
-                shots=execution.shots,
-                experiment_name=_execution_experiment_name(execution),
-                device_name=solver_device_name,
-            )
+        raw = solver.run(
+            shots=execution.shots,
+            experiment_name=_execution_experiment_name(execution),
+            device_name=_LOCAL_EXECUTION_BACKEND,
+            estimator="exact" if mode == "local" else "sampled",
+            **(
+                {"seed": execution.seed}
+                if self.optimizer.lower().replace("-", "_") == "spsa"
+                else {}
+            ),
+        )
         solver_elapsed = time.perf_counter() - solver_started
         final_counts = _validate_counts(dict(raw.counts or {}), n_qubits) if raw.counts else {}
         samples = []
-        best = None
+        best_sample = most_likely_sample = selected_sample = None
         if context is not None:
-            samples, best, _ = _samples_and_best(context, observed_counts)
+            samples, _, _ = _samples_and_best(context, observed_counts)
+            best_sample, most_likely_sample, selected_sample = _sample_selection(
+                context, samples, final_counts, execution.sample_selection
+            )
+        elif final_counts and all(pauli in {"I", "Z"} for operators, _ in terms for _, pauli in operators):
+            samples = _diagonal_samples(final_counts, lambda bits: _diagonal_energy(terms, bits, n_qubits))
+            best_sample = min(samples, key=lambda sample: (sample.internal_energy, sample.bitstring))
         final_circuit = executed_circuits[-1] if executed_circuits else None
         metadata = dict(raw.metadata or {})
         diagnostics = QuantumDiagnostics(
@@ -810,6 +888,10 @@ class VQE:
             parameter_history=list(raw.param_history),
             counts=final_counts,
             candidates=samples,
+            sample_selection=execution.sample_selection,
+            sense=context.ising.original_sense if context is not None and context.optimization_source else None,
+            best_sample=best_sample,
+            most_likely_sample=most_likely_sample,
             job_ids=job_ids,
             logical_circuit=_circuit_info(final_circuit) if final_circuit is not None else None,
             qpu_metadata=qpu_metadata,
@@ -828,8 +910,10 @@ class VQE:
                 "candidate_distribution": "all computational-basis measurements",
             },
         )
-        if context is not None and best is not None:
-            objective_value, solution, assignment = best
+        if context is not None and selected_sample is not None and selected_sample.feasible:
+            objective_value = selected_sample.objective
+            solution = selected_sample.solution
+            assignment = selected_sample.variable_assignment
             result = QuantumResult(
                 problem_class=context.problem_class,
                 execution_mode=mode,
@@ -862,6 +946,7 @@ class VQE:
             solver="VQE",
             method="variational eigensolver",
             transformed=context.transformed if context is not None else False,
+            termination=_optimizer_termination(self.optimizer, optimizer_info, self.max_iterations),
             settings={"shots": execution.shots, "parameters": n_parameters},
         )
 
@@ -902,13 +987,12 @@ class SamplingVQE(VQE):
         hamiltonian, terms, n_qubits, context = self._input(problem)
         if any(pauli in {"X", "Y"} for operators, _ in terms for _, pauli in operators):
             raise ValueError("SamplingVQE requires a diagonal computational-basis Hamiltonian")
+        _require_selectable(
+            execution, "QUBIT_HAMILTONIAN" if context is None else context.problem_class, mode
+        )
         solver = self._solver(hamiltonian, n_qubits)
         ansatz = self._ansatz_template(solver, n_qubits)
-        n_parameters = sum(
-            getattr(getattr(operation, "operation_type", None), "name", None)
-            == "N_QUBIT_PARAMETRIC"
-            for operation in ansatz.icr.evolve
-        )
+        n_parameters = solver._parameter_count(ansatz)
         if self.initial_point is None:
             initial = np.random.default_rng(execution.seed).uniform(0.0, 2.0 * np.pi, n_parameters)
         else:
@@ -921,12 +1005,7 @@ class SamplingVQE(VQE):
         def energy(bitstring: str) -> float:
             if context is not None:
                 return _optimization_energy(context, bitstring)
-            spins = _bit_to_spin(bitstring, n_qubits)
-            contributions = []
-            for operators, coefficient in terms:
-                eigenvalue = math.prod(-spins[qubit] for qubit, _ in operators)
-                contributions.append(coefficient * eigenvalue)
-            return finite_fsum(contributions) if contributions else 0.0
+            return _diagonal_energy(terms, bitstring, n_qubits)
 
         def objective(parameters: np.ndarray) -> float:
             circuit = solver._build_circuit(ansatz, np.asarray(parameters), measure=True)
@@ -954,27 +1033,22 @@ class SamplingVQE(VQE):
             observed_counts[bitstring] += count
         _append_raw_metadata(final_raw, job_ids, qpu_metadata)
         solver_elapsed = time.perf_counter() - solver_started
+        best_sample = most_likely_sample = selected_sample = None
         if context is not None:
-            samples, best, best_generic = _samples_and_best(context, observed_counts)
+            samples, _, best_generic = _samples_and_best(context, observed_counts)
+            best_sample, most_likely_sample, selected_sample = _sample_selection(
+                context, samples, final_counts, execution.sample_selection
+            )
         else:
-            total = sum(observed_counts.values())
-            samples = [
-                QuantumSample(
-                    bitstring=bitstring,
-                    count=count,
-                    probability=count / total,
-                    internal_energy=energy(bitstring),
-                )
-                for bitstring, count in sorted(observed_counts.items())
-            ]
-            best = None
-            best_generic = min((sample.internal_energy for sample in samples), default=None)
+            samples = _diagonal_samples(observed_counts, energy)
+            best_sample = min(samples, key=lambda sample: (sample.internal_energy, sample.bitstring), default=None)
+            best_generic = best_sample.internal_energy if best_sample is not None else None
         diagnostics = QuantumDiagnostics(
             algorithm="SamplingVQE",
             backend=_execution_backend(execution, mode),
             shots=execution.shots,
             optimizer=self.optimizer.lower().replace("-", "_"),
-            evaluations=_optional_int(optimizer_info.get("nfev")),
+            evaluations=len(objective_history),
             iterations=_optional_int(optimizer_info.get("nit")),
             optimized_parameters=parameters.tolist(),
             objective_history=objective_history,
@@ -984,6 +1058,10 @@ class SamplingVQE(VQE):
             ],
             counts=final_counts,
             candidates=samples,
+            sample_selection=execution.sample_selection,
+            sense=context.ising.original_sense if context is not None and context.optimization_source else None,
+            best_sample=best_sample,
+            most_likely_sample=most_likely_sample,
             job_ids=job_ids,
             logical_circuit=_circuit_info(final_circuit),
             qpu_metadata=qpu_metadata,
@@ -1002,8 +1080,10 @@ class SamplingVQE(VQE):
                 "candidate_distribution": "all variational and final measurement evaluations",
             },
         )
-        if context is not None and best is not None:
-            objective_value, solution, assignment = best
+        if context is not None and selected_sample is not None and selected_sample.feasible:
+            objective_value = selected_sample.objective
+            solution = selected_sample.solution
+            assignment = selected_sample.variable_assignment
             result = QuantumResult(
                 problem_class=context.problem_class,
                 execution_mode=mode,
@@ -1032,6 +1112,7 @@ class SamplingVQE(VQE):
             solver="SamplingVQE",
             method="sampled variational optimization",
             transformed=context.transformed if context is not None else False,
+            termination=_optimizer_termination(self.optimizer, optimizer_info, self.max_iterations),
             settings={"shots": execution.shots, "parameters": n_parameters},
         )
 
@@ -1122,11 +1203,7 @@ class ADAPTQAOA:
                 for left_pauli in "XYZ":
                     for right_pauli in "XYZ":
                         pool.append((((left, left_pauli), (right, right_pauli)),))
-        deduplicated = []
-        for operator in pool:
-            if operator not in deduplicated:
-                deduplicated.append(operator)
-        return deduplicated
+        return list(dict.fromkeys(pool))
 
     def run(
         self,
@@ -1140,6 +1217,7 @@ class ADAPTQAOA:
         if mode == "local":
             _verify_qcloud_authentication()
         context = _problem_context(problem)
+        _require_selectable(execution, context.problem_class, mode)
         ising = context.ising
         n_qubits = ising.num_variables
         if n_qubits < 1:
@@ -1157,8 +1235,8 @@ class ADAPTQAOA:
         job_ids: list[str] = []
         qpu_metadata: list[dict[str, Any]] = []
         selection_history = []
-        total_evaluations = 0
         total_iterations = 0
+        optimizer_limited = False
         last_gradient_norm = math.inf
 
         def build(values: Sequence[float], *, extra_gamma: float | None = None, measure=False):
@@ -1206,17 +1284,15 @@ class ADAPTQAOA:
                     _statevector_expectation(statevector, terms) for terms in gradient_terms
                 ]
             else:
-                for terms in gradient_terms:
-                    gradient, ids, metadata = _measure_pauli_terms(
-                        lambda: build(parameters, extra_gamma=self.selection_gamma),
-                        terms,
-                        execution,
-                        mode,
-                        n_qubits,
-                    )
-                    gradients.append(gradient)
-                    job_ids.extend(ids)
-                    qpu_metadata.extend(metadata)
+                gradients, ids, metadata = _measure_pauli_terms(
+                    lambda: build(parameters, extra_gamma=self.selection_gamma),
+                    gradient_terms,
+                    execution,
+                    mode,
+                    n_qubits,
+                )
+                job_ids.extend(ids)
+                qpu_metadata.extend(metadata)
             last_gradient_norm = math.hypot(*(float(gradient) for gradient in gradients))
             if not math.isfinite(last_gradient_norm):
                 raise ValueError("ADAPT-QAOA gradient norm overflowed; rescale the problem")
@@ -1242,12 +1318,11 @@ class ADAPTQAOA:
                 self.max_iterations,
                 seed=execution.seed,
             )
-            evaluations = _optional_int(info.get("nfev"))
+            if _optimizer_termination(self.optimizer, info, self.max_iterations) == "limit_reached":
+                optimizer_limited = True
             iterations = _optional_int(info.get("nit"))
-            if evaluations is not None:
-                total_evaluations += evaluations
-            if iterations is not None:
-                total_iterations += iterations
+            total_iterations = (total_iterations + iterations
+                                if total_iterations is not None and iterations is not None else None)
             parameter_history.extend(
                 np.asarray(values, dtype=float).tolist() for values in info.get("param_history", [])
             )
@@ -1259,19 +1334,26 @@ class ADAPTQAOA:
             observed_counts[bitstring] += count
         _append_raw_metadata(final_raw, job_ids, qpu_metadata)
         solver_elapsed = time.perf_counter() - solver_started
-        samples, best, best_generic = _samples_and_best(context, observed_counts)
+        samples, _, best_generic = _samples_and_best(context, observed_counts)
+        best_sample, most_likely_sample, selected_sample = _sample_selection(
+            context, samples, final_counts, execution.sample_selection
+        )
         diagnostics = QuantumDiagnostics(
             algorithm="ADAPTQAOA",
             backend=_execution_backend(execution, mode),
             shots=execution.shots,
             optimizer=_optimizer_name(self.optimizer),
-            evaluations=total_evaluations,
+            evaluations=len(objective_history),
             iterations=total_iterations,
             optimized_parameters=parameters.tolist(),
             objective_history=objective_history,
             parameter_history=parameter_history,
             counts=final_counts,
             candidates=samples,
+            sample_selection=execution.sample_selection,
+            sense=context.ising.original_sense if context.optimization_source else None,
+            best_sample=best_sample,
+            most_likely_sample=most_likely_sample,
             job_ids=job_ids,
             logical_circuit=_circuit_info(final_circuit),
             qpu_metadata=qpu_metadata,
@@ -1291,8 +1373,10 @@ class ADAPTQAOA:
                 "candidate_distribution": "all variational and final measurement evaluations",
             },
         )
-        if context.optimization_source and best is not None:
-            objective_value, solution, assignment = best
+        if context.optimization_source and selected_sample is not None and selected_sample.feasible:
+            objective_value = selected_sample.objective
+            solution = selected_sample.solution
+            assignment = selected_sample.variable_assignment
             result = QuantumResult(
                 problem_class=context.problem_class,
                 execution_mode=mode,
@@ -1312,7 +1396,9 @@ class ADAPTQAOA:
                 solver_time_s=solver_elapsed,
                 compute_time_s=time.perf_counter() - started,
             )
-        termination = "limit_reached" if len(selected) == self.max_layers else "completed"
+        termination = (
+            "limit_reached" if optimizer_limited or len(selected) == self.max_layers else "completed"
+        )
         return _attach_info(
             result,
             solver="ADAPTQAOA",
@@ -1364,6 +1450,77 @@ def _substitute_ising_relation(
     except OverflowError as exc:
         raise ValueError("recursive Ising substitution overflowed") from exc
     return updated_fields, updated_couplings, updated_offset
+
+
+def _exact_residual_spins(context, active, relations, residual, native_solution):
+    """Use exact integer differences when projecting the residual onto binary64 lost terms."""
+
+    source = context.problem
+    fields, couplings = defaultdict(int), defaultdict(int)
+    qubo = context.problem_class == "QUBO"
+    if qubo:
+        raw = [(i, j, value) for (i, j), value in source.qubo_dict.items()]
+    else:
+        raw = [(i, None, value) for i, value in source.linear.items()]
+        raw.extend((i, j, value) for (i, j), value in source.quadratic.items())
+    ratios = [(i, j, *float(value).as_integer_ratio()) for i, j, value in raw]
+    denominator = max((d for _, _, _, d in ratios), default=1) * (4 if qubo else 1)
+    root = {index: (slot, 1) for slot, index in enumerate(active)}
+    for eliminated, retained, sign in reversed(relations):
+        target, orientation = root[retained]
+        root[eliminated] = (target, orientation * sign)
+    sense = 1 if source.sense == "MIN" else -1
+    constant = 0 if qubo else sense * Fraction(source.offset)
+    for i, j, number, divisor in ratios:
+        left, a = root[i]
+        if qubo:
+            coefficient = sense * number * (denominator // (4 * divisor))
+            if i == j:
+                fields[left] += 2 * a * coefficient
+                continue
+            right, b = root[j]
+            fields[left] += a * coefficient
+            fields[right] += b * coefficient
+        else:
+            coefficient = sense * number * (denominator // divisor)
+            if j is None:
+                fields[left] += a * coefficient
+                continue
+            right, b = root[j]
+        if left != right:
+            couplings[tuple(sorted((left, right)))] += a * b * coefficient
+        elif not qubo:
+            constant += Fraction(a * b * coefficient, denominator)
+    if (all(Fraction(fields[i], denominator) == residual.linear.get(i, 0) for i in range(len(active)))
+            and all(Fraction(couplings.get(pair, 0), denominator) == residual.quadratic.get(pair, 0)
+                    for pair in set(couplings) | set(residual.quadratic))):
+        return native_solution, None
+
+    neighbours = [[] for _ in active]
+    for (left, right), value in couplings.items():
+        if value:
+            neighbours[left].append((right, value))
+            neighbours[right].append((left, value))
+    participating = [i for i, adj in enumerate(neighbours) if adj or fields[i]]
+    if (len(participating) > NATIVE_EXACT_MAX_VARIABLES
+            or (1 << len(participating)) * (1 + len(participating) + len(couplings)) > NATIVE_EXACT_MAX_WORK):
+        raise ValueError("The unrounded RecursiveQAOA residual exceeds the supported exact search limit")
+    spins = [-1] * len(active)
+    local = [fields[i] - sum(value for _, value in neighbours[i]) for i in range(len(active))]
+    energy = sum(couplings.values()) - sum(fields.values())
+    best, word = energy, 0
+    mask = 0
+    for step in range(1, 1 << len(participating)):
+        i = participating[(step & -step).bit_length() - 1]
+        delta = -2 * spins[i]
+        energy += delta * local[i]
+        spins[i] = -spins[i]
+        mask ^= 1 << i
+        for j, value in neighbours[i]:
+            local[j] += delta * value
+        if (energy, mask) < (best, word):
+            best, word = energy, mask
+    return [1 if word & (1 << i) else -1 for i in range(len(active))], float(constant + Fraction(best, denominator))
 
 
 def _reduced_ising(
@@ -1425,6 +1582,27 @@ def _reconstruct_spins(
     return tuple(reconstructed[index] for index in range(num_variables))
 
 
+def _ranked_correlations(
+    active: Sequence[int], counts: Mapping[str, int]
+) -> tuple[list[tuple[int, int, int, int]], int]:
+    """Rank variable pairs by the exact numerator of their sampled spin correlation."""
+
+    total = sum(counts.values())
+    if total <= 0:
+        raise RuntimeError("RecursiveQAOA returned no samples for correlation estimation")
+    samples = [(int(bitstring, 2), count) for bitstring, count in counts.items()]
+    ranked = []
+    for left_position, right_position in itertools.combinations(range(len(active)), 2):
+        one_bit = (1 << left_position, 1 << right_position)
+        mask = one_bit[0] | one_bit[1]
+        disagree = sum(count for bits, count in samples if (bits & mask) in one_bit)
+        numerator = total - 2 * disagree
+        left, right = active[left_position], active[right_position]
+        ranked.append((abs(numerator), max(left, right), min(left, right), numerator))
+    ranked.sort(key=lambda pair: (-pair[0], pair[1], pair[2]))
+    return ranked, total
+
+
 @dataclass(frozen=True)
 class RecursiveQAOA:
     """Recursive QAOA with exact Ising substitutions and exact residual solve."""
@@ -1459,12 +1637,24 @@ class RecursiveQAOA:
     ) -> QuantumResult:
         started = time.perf_counter()
         execution = _execution(execution, mode)
+        if execution.sample_selection == "most_likely":
+            raise CapabilityError(
+                "QUBO",
+                requested_mode=mode,
+                available_providers={"qpiai-quantum": ("sample_selection='best'",)},
+                reason=(
+                    "RecursiveQAOA measures only reduced problems, so no final full-register "
+                    "distribution exists to select a most likely sample from"
+                ),
+            )
         try:
             from ..opt_solvers._local_runtime import solve_quantum_residual
         except ImportError as exc:
             raise ImportError(_LOCAL_RUNTIME_INSTALL_ERROR) from exc
 
-        qcloud_api_key = _verify_qcloud_authentication()
+        qpu_run = _QPU_RUN.get()
+        # A native Opt QPU run solves its residual with the Opt key; QCloud runs keep QCloud's.
+        qcloud_api_key = _verify_qcloud_authentication() if qpu_run is None else None
         context = _problem_context(problem)
         if not context.optimization_source:
             raise ValueError("RecursiveQAOA requires explicit optimization QUBO or Ising input")
@@ -1482,6 +1672,7 @@ class RecursiveQAOA:
         qpu_metadata = []
         total_evaluations = 0
         total_iterations = 0
+        stage_terminations = set()
         last_diagnostics = None
         objective_history = []
         parameter_history = []
@@ -1512,10 +1703,13 @@ class RecursiveQAOA:
             finally:
                 _verified_recursive_stage.reset(stage_scope)
             last_diagnostics = stage_result.quantum
+            stage_terminations.add(stage_result.info().termination)
             job_ids.extend(stage_result.quantum.job_ids)
             qpu_metadata.extend(stage_result.quantum.qpu_metadata)
             total_evaluations += stage_result.quantum.evaluations or 0
-            total_iterations += stage_result.quantum.iterations or 0
+            iterations = stage_result.quantum.iterations
+            total_iterations = (total_iterations + iterations
+                                if total_iterations is not None and iterations is not None else None)
             objective_start = len(objective_history)
             parameter_start = len(parameter_history)
             objective_history.extend(stage_result.quantum.objective_history)
@@ -1532,35 +1726,13 @@ class RecursiveQAOA:
                 )
                 bitstring = _spin_to_bitstring(reconstructed_sample)
                 observed_original_counts[bitstring] += sample.count
-            total = sum(counts.values())
-            correlations = []
-            for left_position, right_position in itertools.combinations(range(len(active)), 2):
-                correlation = math.fsum(
-                    count
-                    * _bit_to_spin(bitstring, len(active))[left_position]
-                    * _bit_to_spin(bitstring, len(active))[right_position]
-                    / total
-                    for bitstring, count in counts.items()
-                )
-                left = active[left_position]
-                right = active[right_position]
-                eliminated, retained = max(left, right), min(left, right)
-                correlations.append(
-                    (
-                        abs(correlation),
-                        eliminated,
-                        retained,
-                        1 if correlation >= 0 else -1,
-                        correlation,
-                    )
-                )
-            correlations.sort(key=lambda item: (-item[0], item[1], item[2]))
+            correlations, total = _ranked_correlations(active, counts)
             reductions_needed = max(1, len(active) - self.min_variables)
             target = min(self.eliminations_per_step, reductions_needed, len(active) - 1)
             chosen = []
             used = set()
             for correlation in correlations:
-                _, eliminated, retained, _, _ = correlation
+                _, eliminated, retained, _ = correlation
                 if eliminated in used or retained in used:
                     continue
                 chosen.append(correlation)
@@ -1570,7 +1742,8 @@ class RecursiveQAOA:
             if not chosen:
                 raise RuntimeError("RecursiveQAOA could not form a valid variable relation")
             stage_relations = []
-            for magnitude, eliminated, retained, sign, correlation in chosen:
+            for magnitude, eliminated, retained, numerator in chosen:
+                sign = 1 if numerator >= 0 else -1
                 fields, couplings, offset = _substitute_ising_relation(
                     fields,
                     couplings,
@@ -1588,8 +1761,8 @@ class RecursiveQAOA:
                         "eliminated": eliminated,
                         "retained": retained,
                         "sign": sign,
-                        "correlation": correlation,
-                        "absolute_correlation": magnitude,
+                        "correlation": numerator / total,
+                        "absolute_correlation": magnitude / total,
                     }
                 )
             stages.append(
@@ -1610,44 +1783,43 @@ class RecursiveQAOA:
             num_variables=residual.num_variables,
             variable_names=residual.variable_names,
         )
-        residual_result = solve_quantum_residual(qcloud_api_key, residual_problem)
+        if qpu_run is None:
+            residual_result = solve_quantum_residual(qcloud_api_key, residual_problem)
+        else:
+            from ..opt_solvers.local import LocalProvider
+
+            residual_result = LocalProvider(qpu_run.client).solve(
+                residual_problem, problem_class="ISING"
+            )
         solver_elapsed = time.perf_counter() - solver_started
         if residual_result.info().optimality_proven is not True:
             raise RuntimeError("RecursiveQAOA residual solve was not exact")
+        residual_spins, corrected_energy = _exact_residual_spins(
+            context, active, relations, residual, residual_result.solution,
+        )
         spins = _reconstruct_spins(
             active,
-            residual_result.solution,
+            residual_spins,
             relations,
             original.num_variables,
         )
-        residual_objective, residual_solution, residual_assignment, residual_feasible = (
+        residual_exact, residual_solution, residual_assignment, residual_feasible = (
             _optimization_coordinates(context, spins)
         )
+        residual_objective = None if residual_exact is None else float(residual_exact)
         samples, _, _ = _samples_and_best(context, observed_original_counts)
-        candidates = [
-            (
-                sample.objective if original.original_sense == "MIN" else -sample.objective,
-                sample.bitstring,
-                sample.objective,
-                sample.solution,
-                sample.variable_assignment,
-            )
-            for sample in samples
-            if sample.feasible
-        ]
+        best_sample, _, _ = _sample_selection(context, samples, {}, "best")
         residual_bitstring = _spin_to_bitstring(spins)
-        if residual_feasible:
-            candidates.append(
-                (
-                    residual_objective if original.original_sense == "MIN" else -residual_objective,
-                    residual_bitstring,
-                    residual_objective,
-                    residual_solution,
-                    residual_assignment,
-                )
+        sign = 1 if original.original_sense == "MIN" else -1
+        if residual_feasible and (
+            best_sample is None or (sign * residual_exact, residual_bitstring)
+            < (sign * best_sample._objective_for_comparison(), best_sample.bitstring)
+        ):
+            objective, output_solution, output_assignment = residual_objective, residual_solution, residual_assignment
+        elif best_sample is not None:
+            objective, output_solution, output_assignment = (
+                best_sample.objective, best_sample.solution, best_sample.variable_assignment
             )
-        if candidates:
-            _, _, objective, output_solution, output_assignment = min(candidates)
         else:
             objective = None
             output_solution = None
@@ -1668,6 +1840,9 @@ class RecursiveQAOA:
             parameter_history=parameter_history,
             counts=dict(observed_original_counts),
             candidates=samples,
+            sample_selection=execution.sample_selection,
+            sense=original.original_sense,
+            best_sample=best_sample,
             job_ids=job_ids,
             logical_circuit=(last_diagnostics.logical_circuit if last_diagnostics else None),
             qpu_metadata=qpu_metadata,
@@ -1677,8 +1852,9 @@ class RecursiveQAOA:
                 "quantum_stages": len(stages),
                 "quantum_execution_performed": bool(stages),
                 "residual_variables": len(active),
-                "residual_solver": "qpiai-opt local exact Ising",
-                "residual_objective": residual_result.objective,
+                "residual_solver": ("exact integer Ising refinement" if corrected_energy is not None
+                                    else "qpiai-opt local exact Ising"),
+                "residual_objective": residual_result.objective if corrected_energy is None else corrected_energy,
                 "optimization_offset": original.offset if qubo_source else 0.0,
                 "reconstructed_internal_energy": (
                     _qubo_energy(
@@ -1693,7 +1869,9 @@ class RecursiveQAOA:
                 "residual_candidate": {
                     "bitstring": residual_bitstring,
                     "objective": residual_objective,
+                    "exact_objective": None if residual_exact is None else str(residual_exact),
                     "feasible": residual_feasible,
+                    "variable_assignment": residual_assignment,
                 },
                 "candidate_distribution": (
                     "reconstructed full-register samples from all QAOA stages"
@@ -1715,6 +1893,9 @@ class RecursiveQAOA:
             solver="RecursiveQAOA",
             method="recursive correlation reduction with exact residual solve",
             transformed=context.transformed,
+            # A stage whose optimizer hit its limit chose its correlations from unconverged
+            # parameters, so the whole run stopped at that limit.
+            termination="limit_reached" if "limit_reached" in stage_terminations else "completed",
             settings={
                 "shots": execution.shots,
                 "min_variables": self.min_variables,

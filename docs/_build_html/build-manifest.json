@@ -1,7 +1,7 @@
 {
   "package": "qpiai-opt",
-  "version": "0.0.9",
-  "python": ">=3.10,<3.15",
+  "version": "1.1.0",
+  "python": ">=3.11,<3.15",
   "pages": [
     {
       "slug": "index",
@@ -25,6 +25,14 @@
       "category": "Getting started",
       "sources": [
         "docs/getting-started.md"
+      ]
+    },
+    {
+      "slug": "templates",
+      "title": "Problem templates",
+      "category": "Modelling",
+      "sources": [
+        "docs/templates.md"
       ]
     },
     {
@@ -212,6 +220,22 @@
       ]
     },
     {
+      "slug": "api-templates",
+      "title": "Combinatorial template API reference",
+      "category": "Reference",
+      "sources": [
+        "docs/api-templates.md"
+      ]
+    },
+    {
+      "slug": "api-templates-industrial",
+      "title": "Industrial template API reference",
+      "category": "Reference",
+      "sources": [
+        "docs/api-templates-industrial.md"
+      ]
+    },
+    {
       "slug": "api-solvers",
       "title": "Common solver API reference",
       "category": "Reference",
@@ -293,41 +317,44 @@
     }
   ],
   "source_sha256": {
-    "README.md": "26f3cb0702f9ff9edaca023c5258f75ce2aafbab2e21aae17163bb9954246a1e",
-    "docs/index.md": "6f384dfb17d2cd0daa1c2cea2f784ea3c95ea881f6249c7057161450d989a7eb",
-    "docs/getting-started.md": "40163320cd5ca6931df82219f7ae0a3143f48cf7233dfe4a1bf3d737b684494f",
-    "docs/modelling-workflows.md": "a39174d751665f30db7606973e6f681290482336a72fd4e581e2d43bdd4ca206",
-    "docs/milp-modeller.md": "30ebf812182421055f1a1fcf90c216868675facd89f7d275df88b9ac1cf16707",
-    "docs/qp-modeller.md": "9fdd1c85e9991da511b961d5f94f8edec7baa5e49161defec785e8edbcd9a17d",
-    "docs/qubo-modeller.md": "7630b421b08378a2e383e01c60d2a0385f2195be830928a8fa3bad6c0dd0d422",
-    "docs/hubo-modeller.md": "a49ff62439fa819737a7612f011345d587288f56cd0b756ff078b152576bb044",
-    "docs/ising-modeller.md": "82db3ba1804ed6e53b21d3005aa9a83ce2885ec393fd5c9c84b85c32775c98b5",
-    "docs/piecewise-linear.md": "36c024af2c4d13b654bb4efa28c379bdaa893feef8767e9511ad7638a881390c",
-    "docs/performance.md": "8801c6d2817e6db1264988602800064c0c9c5f9b7e74b6bdb1f20019205017f8",
-    "docs/local-solving.md": "7bb24e2b0843949a2d58a25554c4fe378e9fd393d9742a2e85851bfe19de420c",
-    "docs/qubo-solver.md": "ce6611becf010a80bccf64d0c86facff34fbee0aad55c220f6438770826f8a9a",
-    "docs/hubo-solver.md": "05a3dce6f951ca1d785c6d1fd52b2719735eec65442f41a97ab35ee3bbd2e630",
-    "docs/milp-solver.md": "b6969667ccf7d854c09efc26d68b9e11489462afc5168c7ddc27adafb1985663",
-    "docs/quantum-optimization.md": "ae824afa5e778ee1b34ef20225eac1416ecda0fecfde849a3c45fe86d61588eb",
-    "docs/model-ir.md": "011fbd3f36fda947c432c4886fc19cc318b25e16f47838d99099d49d7e2f3156",
-    "docs/interoperability.md": "ed5f5e0e6a4ddc32db74d73d7e05350ea5682cf84a3ff7ec90be27aa3594ce51",
-    "docs/transformations.md": "126c5e2ff001d4efe14cc131399f697ff86685d7392e41d165f24acd93ff4b8d",
-    "docs/platform-client.md": "a9c24f62b8ab990a6638dba18b66b0000b31a4e259beea732e0af161875d71e3",
-    "automation.md": "0f2db8011133536b771aade334a7bf90fe286525fa9ad92fbf90bdcf983c6b9f",
-    "docs/public-api.md": "6b6fa8c07a6b0db2323db862cddf5a321a02983ae64cd3b332df60351939b419",
-    "docs/api-quantum.md": "b3b86f9f7c6d29e0cd2558a81c4100a12b4c5a4c4a6c4e326818d8370a229ad5",
-    "docs/exceptions.md": "cdb12ba6cbc4e1ef81d517f9ec5c15122b0ac64474540cbca9583c1dc4c16f40",
-    "docs/api-modeller.md": "8ccd01d05fa6f1d66b353d436023f26ec6af1dec149d4b961ee3c73337eb20c9",
-    "docs/api-formats.md": "f924138d644cfbf9119714d4f2923d7a4b4e523257477ab87d033dad8ce69c17",
-    "docs/api-solvers.md": "97bfb1ebb7323024b3ada6267340085589c2bb427e675956a5b0c7d6c44a5b45",
-    "docs/api-qubo.md": "88d58e3adbcd2ed320f55a9fbbce20b95b075ecbbec52101fbf630836ded9c03",
-    "docs/api-hubo.md": "f8363cb3248091bdd512387751fca4a216cd6aa82d07fc2ea515cd8a22067543",
-    "docs/api-milp.md": "eac5bebd27bb0d2756f9456f3cdb54df77faba3cf96412a6ebf4ec217f5ea7db",
-    "docs/package-metadata.md": "165b0ee8b925ed6f24c8d5ad620bd8a873982855181d3361030c0c6dee565f82",
-    "CONTRIBUTING.md": "8f875572d3e1e436f8e318a395a63463cc31c92603ee72533403f2710ab853f6",
-    "REPORTING_BUGS.md": "846c8611ef88f86c9c03add45cffbf0530f13ad89e803f361b59c53e7968f23b",
-    "FEATURE_REQUESTS.md": "01b22092fe3b02eee45b77c089af70aa384dc0ddf56be988f823e9a638d4d513",
-    "docs/citation.md": "b897878d96dad0e95125b5b401a33b24dc3986505c1c69f153ff4a6bb9fbc229",
+    "README.md": "75889385f41edd82d50aa40f8c031c612eb98d0898f2c0c1b32cf48a4d2ffdf2",
+    "docs/index.md": "b593942672559ad2c00681cd86a8b3e4f3d785a676c2228ba2b5767efb270e72",
+    "docs/getting-started.md": "0d3566e2160a4b87ed398a6a09806614db3cc6936b30090618338528a5e81a01",
+    "docs/templates.md": "43b7cb415342abff2e794524d6c0612c666ef6286a058dbe7dd75635cdd66906",
+    "docs/modelling-workflows.md": "fbc98b1734892ef9f1d18e8b7b8e853ea90b4d7e1e9983244b57c57d9c29bf51",
+    "docs/milp-modeller.md": "1290d9ea098fe54376a928bb4ee57f0244e57051965a436f6b74b89617c158ee",
+    "docs/qp-modeller.md": "2fe9a79616cec6be00d193f123876c1f3580575f5d4758b7dd1cfa994bd0b5ca",
+    "docs/qubo-modeller.md": "e824ad870e1bae3cd7879ea6955147c0f3e47564752854cbb29eac1b7839456f",
+    "docs/hubo-modeller.md": "2392a4094fca4989c0ddac1adcb56cf35abc5f691ed1a14edeb8e2737982cdd0",
+    "docs/ising-modeller.md": "336b8b016f453a513b489088d2ae5948a02b8391f2390dde8a56034bfff2d43c",
+    "docs/piecewise-linear.md": "1add6e339273c1a66f906c9a2b0597c778baab3fe1e5985b7a5577de7cba291f",
+    "docs/performance.md": "5510c129cb4baa7a6082463b1d85ce305cb4a417a5e6e84c30440a6f41a472e6",
+    "docs/local-solving.md": "51cad240ceca2e56faa6bf383540d989da62c5d0360a33d07eb10fabe0f4d452",
+    "docs/qubo-solver.md": "17ffa96e3d7aa4b7ce5b2002d71cec7e8ef6e5fbbcd29875dc7259ee0a302be0",
+    "docs/hubo-solver.md": "9b555b54e1b719a71ad0b62e34f14cfc18276c472919b4323a745a889911b784",
+    "docs/milp-solver.md": "5bc4ab6d302f1cd9a8a1f4d5618c9ec763c80f7da434b3d7025039d03644dfec",
+    "docs/quantum-optimization.md": "d7225b097a264fe0d6c6be45ba6a21651b6f690da71c598cbe48463c242ac9ef",
+    "docs/model-ir.md": "0744c18fe1bed282119297e5c582e46fd691337379b1e6da73a3e5bb2e85b82f",
+    "docs/interoperability.md": "a2d3d37c703b7c392d1a2bfe22083a8e19a8ae9d82949d2abaecb48e0929cd80",
+    "docs/transformations.md": "bec5caee531bbcc66ac8b4b05108680d738c072e305231b8bfd4315d540023ea",
+    "docs/platform-client.md": "670a80e11d5026b4e6e6b72986cc0b27cdf398b39dc2df51ad655eca55f9fc8a",
+    "automation.md": "b9882b633f7822a4d293d48d244fc4a4977a3009a98d10bce681d1770e48002e",
+    "docs/public-api.md": "613a1058f2b9d697039cd40e3018443e9c7df00e8c8dc45269ad27ac3b3a01e8",
+    "docs/api-quantum.md": "844b0e6889e3c2ed88099a42129a218a1aed5dd792d78d1fa28d9331828be1f4",
+    "docs/exceptions.md": "66db5d26c91851f319b738dc9e4f9ee1a71d3b134425e63efa58925d6e70208c",
+    "docs/api-modeller.md": "536efcdc8a1fa5dadcf1a104010c8c6eafa7bd5662c855c69e4f39fbc4de9e27",
+    "docs/api-formats.md": "f90e8c4d75a87854c2b8530250981ebaf70b5a04cff1a40731e1d05a7572d9f1",
+    "docs/api-templates.md": "1c55f8e7e4ed82f15ece94da0ad11bb2dd97dcdfe7f5d2365e5a6ff0150a3063",
+    "docs/api-templates-industrial.md": "6b29f1dbbd88c3ecb80a5afe081abfbbb6f3a63a3e37decebda65a92a2fdc5b5",
+    "docs/api-solvers.md": "1ebdf7f8d6799c986a9a7aa3cfc87e4635a9008103eb1c70afa825777c569e96",
+    "docs/api-qubo.md": "3398a19f12d1e2348f6b2aee7a79a424416198c9a64c87586a6ae249a481ac5b",
+    "docs/api-hubo.md": "fbe541a70be467718042b40b28c3eecddaea2b93224bdbbfdd48c3e61542c0d4",
+    "docs/api-milp.md": "1b7ae5e229f0fd34938be909ea614a970151e9db3c521c7f4bc06dfe1df5d560",
+    "docs/package-metadata.md": "6c9e0da429171508e55b5bf4aadb4290f913a2feb91e0806466e5351e4071f88",
+    "CONTRIBUTING.md": "95d08e4c5770181882e6112c36f3215ed4d0b6eeb5602b02bdea4faabcd6a460",
+    "REPORTING_BUGS.md": "847136e5dd864ea8dc65ef89c473ba581f2b06cb5410d97b3c5b3ed4ea5c46c6",
+    "FEATURE_REQUESTS.md": "854d5d310cd6af6a62ce146a64e22bfbdf0e7abfa6f837b2b1dc8a84a4855a83",
+    "docs/citation.md": "b7e754e6c9e318c0ed01ab353b8d2f36b8705703b82854d7db8422d93c99dda2",
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
   }
 }

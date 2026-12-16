@@ -4,28 +4,28 @@ from __future__ import annotations
 
 import math
 import numbers
-import sys
+import re
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from fractions import Fraction
 from itertools import combinations
-from threading import Lock
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
 from scipy.optimize import minimize
 
 from .._numeric import finite_fsum, fsum_by_key, is_finite_real
-from ..opt_modeller.converters import _IsingData, qubo_to_ising
+from ..opt_modeller.converters import _IsingData, _qubo_to_ising_data
 from ..opt_modeller.expressions import _MAX_MULTIPLICATION_WORK
 from ..opt_modeller.model import Model
 from ..opt_modeller.utils.exceptions import ModelCompilationError
-from ..opt_solvers.exceptions import AuthenticationError
+from ..opt_solvers.exceptions import APIError, AuthenticationError, _add_exception_note
 from ..opt_solvers.hubo.models import HUBOProblem
 from ..opt_solvers.ising import IsingProblem
-from ..opt_solvers.qubo.models import QUBOProblem
+from ..opt_solvers.qubo.models import QUBOProblem, _validated_qubo_problem
 from .types import (
     CVaR,
     LogicalCircuitInfo,
@@ -36,8 +36,14 @@ from .types import (
 )
 
 _LOCAL_EXECUTION_BACKEND = "QpiAI-QSV-Local"
-_DEFAULT_PLATFORM_BACKEND = "QpiAI-Indus-1"
 _DEFAULT_EXPERIMENT_NAME = "Default Experiment"
+
+# QPU job limits enforced by the Opt backend (services/qpu_circuits.go).
+_QPU_MAX_CIRCUITS_PER_JOB = 20
+_QPU_MAX_CIRCUIT_BYTES = 64 * 1024
+_QPU_MAX_JOB_BYTES = 192 * 1024
+_QPU_MAX_SHOTS = 100_000
+_QASM_EXPONENT = re.compile(r"(?<=[(,\s+\-])([0-9]+)[eE]([+-]?[0-9]+)(?=[),;\s])")
 
 
 def _quantum_types():
@@ -165,7 +171,7 @@ def _n_qubits(
     return int(explicit)
 
 
-def _qubo_to_ising(problem: Any) -> _IsingData:
+def _qubo_to_ising(problem: Any, *, allow_rounded_fields: bool = False) -> _IsingData:
     if isinstance(problem, Mapping):
         from ..opt_solvers.routing import _normalize, classify
 
@@ -191,11 +197,12 @@ def _qubo_to_ising(problem: Any) -> _IsingData:
             offset = -float(problem.offset)
         else:
             offset = float(problem.offset)
-        return qubo_to_ising(
+        return _qubo_to_ising_data(
             direct,
             num_variables=problem.num_variables,
             constant=offset,
             variable_names=problem.variable_names,
+            allow_rounded_fields=allow_rounded_fields,
         ).with_original_sense(problem.sense)
     if isinstance(problem, Model):
         detected = problem.validate()
@@ -347,7 +354,7 @@ class _ProblemContext:
     @property
     def optimization_offset(self) -> float:
         if self.problem_class != "QUBO":
-            return 0.0
+            return self.ising.offset
         return -self.problem.offset if self.problem.sense == "MAX" else self.problem.offset
 
 
@@ -364,7 +371,9 @@ def _problem_context(problem: Any) -> _ProblemContext:
         if isinstance(problem, Model):
             _qubo_to_ising(problem)
         raise TypeError("gate-based optimization requires QUBOProblem, IsingProblem, or QubitHamiltonian")
-    ising = _qubo_to_ising(problem)
+    # Variational circuit synthesis uses binary64 angles. The context retains
+    # the QUBO for sample ranking, source objectives and exact residual search.
+    ising = _qubo_to_ising(problem, allow_rounded_fields=True)
     if isinstance(problem, IsingProblem):
         problem_class = "ISING"
         transformed = problem._source_model is not None
@@ -411,29 +420,52 @@ def _spin_to_bitstring(spins: Sequence[int]) -> str:
 def _optimization_coordinates(
     context: _ProblemContext,
     spins: Sequence[int],
-) -> tuple[float, list[int], dict[str, Any], bool]:
+) -> tuple[Fraction | None, list[int], dict[str, Any], bool]:
     problem = context.problem
     spins = tuple(int(value) for value in spins)
     if isinstance(problem, IsingProblem):
         assignment = problem.decode(spins)
-        feasible = (
-            problem._source_model.is_feasible(assignment)
-            if problem._source_model is not None
-            else True
-        )
-        return float(problem.source_objective(spins)), list(spins), assignment, bool(feasible)
+        if problem._source_model is not None:
+            objective, feasible = _evaluate_model_source(problem._source_model, assignment)
+        else:
+            feasible = True
+            objective = Fraction(problem.offset) + sum(
+                Fraction(coefficient) * spins[index] for index, coefficient in problem.linear.items()
+            ) + sum(
+                Fraction(coefficient) * (spins[left] * spins[right])
+                for (left, right), coefficient in problem.quadratic.items()
+            )
+        return objective, list(spins), assignment, bool(feasible)
     bits = [int((1 + value) // 2) for value in spins]
     if isinstance(problem, QUBOProblem):
         source_model = getattr(problem, "_source_model", None)
         if source_model is not None:
             assignment = source_model.decode_qubo_sample(bits)
-            feasible = bool(source_model.is_feasible(assignment))
-            return float(source_model.evaluate_objective(assignment)), bits, assignment, feasible
+            objective, feasible = _evaluate_model_source(source_model, assignment)
+            return objective, bits, assignment, feasible
         names = problem.variable_names or tuple(
             f"x[{index}]" for index in range(problem.num_variables)
         )
-        return _qubo_energy(problem, bits, problem.offset), bits, dict(zip(names, bits)), True
+        objective = Fraction(problem.offset) + sum(
+            Fraction(coefficient) for (left, right), coefficient in problem.qubo_dict.items()
+            if bits[left] and bits[right]
+        )
+        return objective, bits, dict(zip(names, bits)), True
     raise TypeError("optimization source coordinates are unavailable")
+
+
+def _evaluate_model_source(model: Model, assignment: Mapping[str, Any]) -> tuple[Fraction | None, bool]:
+    evaluate = getattr(model, "_evaluate_quantum_source", None)
+    if evaluate is not None:
+        return evaluate(assignment)
+    objective = model.objective
+    values = {name: Fraction(float(value)) for name, value in assignment.items()}
+    exact = sum(map(Fraction, objective._constant_contributions), Fraction()) + sum(
+        sum(map(Fraction, term._coefficient_contributions), Fraction())
+        * math.prod(values[variable.name] for variable in term.variables)
+        for term in objective.terms
+    )
+    return exact, bool(model.is_feasible(assignment))
 
 
 def _qubo_energy(problem: QUBOProblem, bits: Sequence[int], offset: float) -> float:
@@ -456,7 +488,10 @@ def _optimization_energy(context: _ProblemContext, bitstring: str) -> float:
     if isinstance(context.problem, QUBOProblem):
         energy = _qubo_energy(context.problem, [(1 + spin) // 2 for spin in spins], 0.0)
         return -energy if context.problem.sense == "MAX" else energy
-    return float(context.ising.energy(spins))
+    return finite_fsum([
+        *(coefficient * spins[i] for i, coefficient in context.ising.linear.items()),
+        *(coefficient * spins[i] * spins[j] for (i, j), coefficient in context.ising.quadratic.items()),
+    ])
 
 
 def _validate_counts(counts: Any, n_qubits: int) -> dict[str, int]:
@@ -487,38 +522,27 @@ def _aggregate_counts(
     total = sum(counts.values())
     if total <= 0:
         raise RuntimeError("gate-based optimization returned no measurement samples")
-    counts_by_energy = defaultdict(int)
+    population = defaultdict(int)
     for bitstring, count in counts.items():
         energy = energy_of(bitstring)
         if not is_finite_real(energy):
             raise RuntimeError("sample energy is not finite")
-        counts_by_energy[float(energy)] += count
-    if aggregation is not None and aggregation.alpha != 1.0:
-        distribution = {energy: count / total for energy, count in counts_by_energy.items()}
-        return aggregation.aggregate(distribution)
-    contributions = [energy * (count / total) for energy, count in counts_by_energy.items()]
-    boundary_product = any(
-        count and energy and abs(contribution) < sys.float_info.min
-        for (energy, count), contribution in zip(counts_by_energy.items(), contributions)
-    )
-    if not boundary_product:
-        try:
-            aggregate = finite_fsum(contributions)
-            if abs(aggregate) >= sys.float_info.min or not any(contributions):
-                return aggregate
-        except OverflowError:
-            pass
-    exact = (
-        sum(
-            (Fraction.from_float(energy) * count for energy, count in counts_by_energy.items()),
-            start=Fraction(),
-        )
-        / total
-    )
-    aggregate = float(exact)
-    if not math.isfinite(aggregate) or (aggregate == 0.0 and exact):
+        population[energy] += count
+    remaining = target = (Fraction(aggregation.alpha) * total
+                          if aggregation is not None and aggregation.alpha != 1.0 else total)
+    weighted = 0
+    entries = sorted(population.items()) if target != total else population.items()
+    for energy, count in entries:
+        used = min(remaining, count)
+        weighted += Fraction(energy) * used
+        remaining -= used
+        if not remaining:
+            break
+    exact = Fraction(weighted, target)
+    value = float(exact)
+    if not math.isfinite(value) or (value == 0.0 and exact):
         raise ValueError("Sample expectation is not representable; rescale sample energies")
-    return aggregate
+    return value
 
 
 def _samples_and_best(
@@ -528,56 +552,94 @@ def _samples_and_best(
     total = sum(observed_counts.values())
     if total <= 0:
         return [], None, None
-    samples = []
-    feasible_candidates = []
-    generic_candidates = []
-    for bitstring, count in sorted(observed_counts.items()):
-        spins = _bit_to_spin(bitstring, context.ising.num_variables)
-        if isinstance(context.problem, QUBOProblem):
-            internal_energy = _qubo_energy(
-                context.problem, [(1 + spin) // 2 for spin in spins], context.problem.offset
-            )
-            if context.problem.sense == "MAX":
-                internal_energy = -internal_energy
-        else:
-            internal_energy = float(context.ising.energy(spins))
-        if context.optimization_source:
-            objective, solution, assignment, feasible = _optimization_coordinates(context, spins)
-            sample = QuantumSample(
-                bitstring=bitstring,
-                count=count,
-                probability=count / total,
-                internal_energy=internal_energy,
-                objective=objective,
-                feasible=feasible,
-                solution=solution,
-                variable_assignment=assignment,
-            )
-            if feasible:
-                feasible_candidates.append(
-                    (
-                        objective if context.ising.original_sense == "MIN" else -objective,
-                        bitstring,
-                        objective,
-                        solution,
-                        assignment,
-                    )
-                )
-        else:
-            sample = QuantumSample(
-                bitstring=bitstring,
-                count=count,
-                probability=count / total,
-                internal_energy=internal_energy,
-            )
-            generic_candidates.append((internal_energy, bitstring))
-        samples.append(sample)
+    samples = [
+        _quantum_sample(context, bitstring, count, total)
+        for bitstring, count in sorted(observed_counts.items())
+    ]
+    best_sample = _best_sample(context, samples)
     best = None
-    if feasible_candidates:
-        _, _, objective, solution, assignment = min(feasible_candidates)
-        best = (objective, solution, assignment)
-    best_generic = min(generic_candidates)[0] if generic_candidates else None
+    best_generic = None
+    if context.optimization_source and best_sample is not None:
+        best = (best_sample.objective, best_sample.solution, best_sample.variable_assignment)
+    elif best_sample is not None:
+        best_generic = best_sample.internal_energy
     return samples, best, best_generic
+
+
+def _quantum_sample(
+    context: _ProblemContext, bitstring: str, count: int, total: int
+) -> QuantumSample:
+    spins = _bit_to_spin(bitstring, context.ising.num_variables)
+    if isinstance(context.problem, QUBOProblem):
+        internal_energy = _qubo_energy(
+            context.problem, [(1 + spin) // 2 for spin in spins], context.problem.offset
+        )
+        if context.problem.sense == "MAX":
+            internal_energy = -internal_energy
+    else:
+        internal_energy = float(context.ising.energy(spins))
+    if not context.optimization_source:
+        return QuantumSample(
+            bitstring=bitstring,
+            count=count,
+            probability=count / total,
+            internal_energy=internal_energy,
+        )
+    objective, solution, assignment, feasible = _optimization_coordinates(context, spins)
+    return QuantumSample(
+        bitstring=bitstring,
+        count=count,
+        probability=count / total,
+        internal_energy=internal_energy,
+        objective=None if objective is None else float(objective),
+        exact_objective=None if objective is None else str(objective),
+        feasible=feasible,
+        solution=solution,
+        variable_assignment=assignment,
+    )
+
+
+def _best_sample(
+    context: _ProblemContext, samples: Sequence[QuantumSample]
+) -> QuantumSample | None:
+    """Best feasible source objective, or lowest energy for a generic Hamiltonian; ties
+    go to the lexicographically smallest bitstring."""
+
+    if not context.optimization_source:
+        return min(
+            samples, key=lambda sample: (sample.internal_energy, sample.bitstring), default=None
+        )
+    sign = 1 if context.ising.original_sense == "MIN" else -1
+    return min(
+        (sample for sample in samples if sample.feasible),
+        key=lambda sample: (sign * sample._objective_for_comparison(), sample.bitstring),
+        default=None,
+    )
+
+
+def _sample_selection(
+    context: _ProblemContext,
+    samples: Sequence[QuantumSample],
+    final_counts: Mapping[str, int],
+    selection: str,
+) -> tuple[QuantumSample | None, QuantumSample | None, QuantumSample | None]:
+    """Return the best observed sample, the final circuit's modal sample and the one
+    ``selection`` names.
+
+    The best sample is drawn from the accumulated candidate population; the most likely
+    sample is the highest count of the final optimized circuit alone (ties go to the
+    lexicographically smallest bitstring).
+    """
+
+    best = _best_sample(context, samples)
+    total = sum(final_counts.values())
+    most_likely = None
+    if total > 0 and context.optimization_source:
+        bitstring = min(final_counts, key=lambda item: (-final_counts[item], item))
+        candidate = next(sample for sample in samples if sample.bitstring == bitstring)
+        count = final_counts[bitstring]
+        most_likely = candidate.model_copy(update={"count": count, "probability": count / total})
+    return best, most_likely, best if selection == "best" else most_likely
 
 
 def _basis_initial_state(circuit: Any, initial_state: Sequence[int] | None, n_qubits: int) -> None:
@@ -669,9 +731,14 @@ def _warm_start_probabilities(
     if any(not is_finite_real(value) or not 0 <= float(value) <= 1 for value in values):
         raise ValueError("warm-start relaxed_solution values must lie in [0, 1]")
     epsilon = configuration.epsilon
-    clipped = [min(1.0 - epsilon, max(epsilon, float(value))) for value in values]
-    metadata.update(relaxed_solution=[float(value) for value in values], clipped_solution=clipped)
-    return clipped, metadata
+    values = list(map(float, values))
+    low = [max(epsilon, min(value, 1.0 - value)) for value in values]
+    metadata.update(
+        relaxed_solution=values,
+        clipped_solution=[rare if value <= 0.5 else 1.0 - rare for value, rare in zip(values, low)],
+        clipped_complement=[1.0 - rare if value <= 0.5 else rare for value, rare in zip(values, low)],
+    )
+    return [rare if value <= 0.5 else -rare for value, rare in zip(values, low)], metadata
 
 
 def _rotation_angle(*factors: float) -> float:
@@ -698,8 +765,213 @@ def _apply_z_evolution(circuit: Any, ising: _IsingData, gamma: float) -> None:
         circuit.rzz(left, right, _rotation_angle(gamma, coefficient, 2.0))
 
 
+@dataclass
+class _QPURun:
+    """Native QpiAI Opt execution of one quantum optimization run on one QPU device.
+
+    Every circuit job of the run references the same registered problem, experiment and
+    device. Jobs are recorded in submission order for job identities, QuantumOS identities
+    and credits; nothing is resubmitted after a failure.
+    """
+
+    client: Any
+    device: Any
+    problem: QUBOProblem
+    experiment_name: str | None
+    timeout: float
+    problem_id: str | None = None
+    experiment_id: str | None = None
+    jobs: list[Any] = field(default_factory=list)
+    metadata: list[dict[str, Any]] = field(default_factory=list)
+
+    def run(self, circuits: Sequence[Any], shots: int) -> list[dict[str, int]]:
+        # OpenQASM 2 requires the decimal point even in scientific notation. The
+        # Quantum SDK can omit it when repr() selects an exponent for a rotation.
+        programs = [_QASM_EXPONENT.sub(r"\1.0e\2", circuit.to_qasm()) for circuit in circuits]
+        for program in programs:
+            size = len(program.encode())
+            if size > _QPU_MAX_CIRCUIT_BYTES:
+                raise ValueError(
+                    f"a circuit of this run is {size} bytes of OpenQASM; QPU jobs accept at "
+                    f"most {_QPU_MAX_CIRCUIT_BYTES} bytes per circuit"
+                )
+        counts: list[dict[str, int]] = []
+        start = 0
+        while start < len(programs):
+            stop = start
+            batch_bytes = 0
+            while (
+                stop < len(programs)
+                and stop - start < _QPU_MAX_CIRCUITS_PER_JOB
+                and batch_bytes + len(programs[stop].encode()) <= _QPU_MAX_JOB_BYTES
+            ):
+                batch_bytes += len(programs[stop].encode())
+                stop += 1
+            counts.extend(self._run_job(circuits[start:stop], programs[start:stop], shots))
+            start = stop
+        return counts
+
+    def _run_job(
+        self, circuits: Sequence[Any], programs: Sequence[str], shots: int
+    ) -> list[dict[str, int]]:
+        from ..opt_solvers.qubo.client import QUBOSolver
+
+        solver = QUBOSolver(client=self.client)
+        if self.problem_id is None:
+            self.experiment_id = self.client._select_experiment(None, self.experiment_name)
+            self.problem_id = solver._create_problem(
+                _validated_qubo_problem(self.problem),
+                self.client.default_problem_name("QUBO", self.device.device_name),
+            ).id
+        try:
+            submission = self.client._job_acknowledgement(
+                self.client._request_object(
+                    "POST",
+                    "/jobs/opt",
+                    json={
+                        "problem_id": self.problem_id,
+                        "experiment_id": self.experiment_id,
+                        "compute_resource_id": self.device.id,
+                        "method": "QUBO",
+                        "hardware_preference": "qpu",
+                        "circuits": [{"qasm": program, "shots": shots} for program in programs],
+                    },
+                ),
+                self.problem_id,
+            )
+        except APIError as exc:
+            if not self.jobs:
+                solver._cleanup_rejected_problem(self.problem_id, exc, self.client.timeout)
+            self._note(exc)
+            raise
+        except Exception as exc:
+            self._note(
+                exc,
+                f"the outcome of the job submission is unknown; inspect jobs for "
+                f"problem {self.problem_id} before retrying",
+            )
+            raise
+        job_id = submission.job.id
+        try:
+            job = self.client.wait_for_job(job_id, timeout=self.timeout)
+        except Exception as exc:
+            self._note(exc, f"the run stopped at QPU job {job_id}")
+            raise
+        if any(completed.id == job.id for completed in self.jobs):
+            error = RuntimeError(f"The platform returned QPU job {job.id} for more than one submission")
+            self._note(error)
+            raise error
+        self.jobs.append(job)
+        try:
+            return self._decode(job, circuits, shots)
+        except Exception as exc:
+            self._note(exc, f"could not recover the results of QPU job {job.id}")
+            raise
+
+    def _decode(self, job: Any, circuits: Sequence[Any], shots: int) -> list[dict[str, int]]:
+        """Return one validated count mapping per circuit from a completed QPU job."""
+
+        if (self.problem_id is not None and job.problem_id is not None
+                and not self.client._same_identifier(self.problem_id, job.problem_id)):
+            raise RuntimeError(f"QPU job {job.id} reported a different problem from this run")
+        if job.compute_resource_id is not None and job.compute_resource_id != self.device.id:
+            raise RuntimeError(
+                f"QPU job {job.id} ran on compute resource {job.compute_resource_id}, "
+                f"not the selected device {self.device.device_name}"
+            )
+        if job.hardware is not None and job.hardware.lower() != "qpu":
+            raise RuntimeError(f"QPU job {job.id} reported {job.hardware!r} hardware")
+        response = self.client.extract_result(job)
+        entries = response.get("circuits") if isinstance(response, Mapping) else None
+        if not isinstance(entries, list) or len(entries) != len(circuits):
+            raise RuntimeError(
+                f"QPU job {job.id} did not return one result per submitted circuit "
+                f"({len(circuits)} circuits)"
+            )
+        counts = []
+        metadata = []
+        ordered_qos_ids = job.qos_job_ids if len(job.qos_job_ids) == len(circuits) else None
+        for index, (circuit, entry) in enumerate(zip(circuits, entries)):
+            if not isinstance(entry, Mapping):
+                raise RuntimeError(f"QPU job {job.id} returned a malformed circuit result")
+            try:
+                circuit_counts = _validate_counts(entry.get("counts"), circuit.num_qubits)
+            except RuntimeError as exc:
+                raise RuntimeError(f"QPU job {job.id}: {exc}") from None
+            # Other totals mean a partial or altered run, not the sampling that was requested.
+            reported_shots = entry.get("shots", shots)
+            if type(reported_shots) is not int or reported_shots != shots or sum(circuit_counts.values()) != shots:
+                raise RuntimeError(
+                    f"QPU job {job.id} returned a circuit result whose sample counts do not "
+                    f"total the {shots} shots requested"
+                )
+            if "qos_job_id" in entry:
+                qos_job_id = entry["qos_job_id"]
+                if not isinstance(qos_job_id, str) or not qos_job_id.strip():
+                    raise RuntimeError(f"QPU job {job.id} returned an invalid QuantumOS job ID")
+                if job.qos_job_ids and qos_job_id not in job.qos_job_ids:
+                    raise RuntimeError(f"QPU job {job.id} returned a result for an unrelated QuantumOS job")
+                if ordered_qos_ids is not None and qos_job_id != ordered_qos_ids[index]:
+                    raise RuntimeError(
+                        f"QPU job {job.id} returned the result for circuit {index + 1} out of order"
+                    )
+            if "run_seconds" in entry and (not is_finite_real(entry["run_seconds"]) or entry["run_seconds"] < 0):
+                raise RuntimeError(f"QPU job {job.id} returned an invalid circuit runtime")
+            counts.append(circuit_counts)
+            metadata.append(
+                {
+                    "job_id": job.id,
+                    **{
+                        name: _json_safe(entry[name])
+                        for name in ("qos_job_id", "shots", "run_seconds")
+                        if name in entry
+                    },
+                }
+            )
+        self.metadata.extend(metadata)
+        return counts
+
+    def _note(self, error: BaseException, detail: str | None = None) -> None:
+        completed = ", ".join(job.id for job in self.jobs) or "none"
+        note = f"QPU run on problem {self.problem_id}; completed jobs: {completed}"
+        _add_exception_note(error, f"{note}; {detail}" if detail else note)
+
+    def execution(self) -> dict[str, Any]:
+        """Execution metadata of the completed run, taken from its platform job records."""
+
+        credits = [job.credits_used for job in self.jobs]
+        labels = {job.hardware_label for job in self.jobs}
+        allocations = {job.execution_mode for job in self.jobs}
+        hardware = {job.hardware.lower() if job.hardware else None for job in self.jobs}
+        return {
+            "problem_id": self.problem_id,
+            "hardware": hardware.pop() if len(hardware) == 1 else None,
+            "tier": None,
+            "hardware_label": labels.pop() if len(labels) == 1 else None,
+            "allocation": allocations.pop() if len(allocations) == 1 else None,
+            "credits_used": (
+                sum(credits) if credits and all(value is not None for value in credits) else None
+            ),
+        }
+
+
+_QPU_RUN: ContextVar[_QPURun | None] = ContextVar("qpiai_opt_qpu_run", default=None)
+
+
+def _run_circuits(circuits: Sequence[Any], execution: QuantumRun, mode: str) -> list[Any]:
+    """Execute mutually independent circuits; a QPU run batches them into shared jobs."""
+
+    qpu_run = _QPU_RUN.get()
+    if mode == "platform" and qpu_run is not None:
+        return [SimpleNamespace(counts=counts) for counts in qpu_run.run(circuits, execution.shots)]
+    return [_run_circuit(circuit, execution, mode) for circuit in circuits]
+
+
 def _run_circuit(circuit: Any, execution: QuantumRun, mode: str):
     _, _, _, simulator_type = _quantum_types()
+    qpu_run = _QPU_RUN.get()
+    if mode == "platform" and qpu_run is not None:
+        return SimpleNamespace(counts=qpu_run.run([circuit], execution.shots)[0])
     if mode == "local":
         return simulator_type().run(
             circuit,
@@ -710,7 +982,7 @@ def _run_circuit(circuit: Any, execution: QuantumRun, mode: str):
     if mode == "platform":
         kwargs: dict[str, Any] = {
             "shots": execution.shots,
-            "device_name": _execution_backend(execution, mode),
+            "device_name": execution.device_name,
             "experiment_name": _execution_experiment_name(execution),
         }
         if execution.timeout is not None:
@@ -723,7 +995,7 @@ def _execution_backend(execution: QuantumRun, mode: str) -> str:
     if mode == "local":
         return _LOCAL_EXECUTION_BACKEND
     if mode == "platform":
-        return execution.device_name or _DEFAULT_PLATFORM_BACKEND
+        return execution.device_name
     raise ValueError("mode must be 'local' or 'platform' for gate-based optimization algorithms")
 
 
@@ -773,24 +1045,8 @@ def _circuit_info(circuit: Any) -> LogicalCircuitInfo:
         depth=int(circuit.depth()),
         size=int(circuit.size()),
         gate_counts={str(name): int(count) for name, count in gate_counts.items()},
+        num_qubits=int(circuit.num_qubits),
     )
-
-
-_SPSA_RANDOM_LOCK = Lock()
-
-
-@contextmanager
-def _seeded_legacy_numpy(seed: int | None):
-    if seed is None:
-        yield
-        return
-    with _SPSA_RANDOM_LOCK:
-        state = np.random.get_state()
-        np.random.seed(seed)
-        try:
-            yield
-        finally:
-            np.random.set_state(state)
 
 
 def _optimize(
@@ -845,12 +1101,12 @@ def _optimize(
             raise ValueError(
                 "optimizer must be 'cobyla', 'spsa', 'nelder_mead', 'powell', or callable"
             )
-        with _seeded_legacy_numpy(seed if normalized == "spsa" else None):
-            parameters, value, info = functions[normalized](
-                objective=objective,
-                initial_point=initial_point.copy(),
-                maxiter=max_iterations,
-            )
+        parameters, value, info = functions[normalized](
+            objective=objective,
+            initial_point=initial_point.copy(),
+            maxiter=max_iterations,
+            **({"seed": seed} if normalized == "spsa" else {}),
+        )
         parameters = np.asarray(parameters, dtype=float)
         info = dict(info)
     if (
@@ -1004,6 +1260,9 @@ def _statevector_expectation(
     n_qubits = int(math.log2(state.size))
     contributions = []
     for operators, coefficient in terms:
+        if all(pauli == "I" for _, pauli in operators):
+            contributions.append(coefficient)
+            continue
         evolved = state.copy()
         for qubit, pauli in operators:
             shape = (2 ** (n_qubits - qubit - 1), 2, 2**qubit)
@@ -1018,7 +1277,8 @@ def _statevector_expectation(
             elif pauli == "Z":
                 tensor[:, 1, :] *= -1
             evolved = tensor.reshape(-1)
-        contributions.append(coefficient * float(np.vdot(state, evolved).real))
+        expectation = float(np.vdot(state, evolved).real) / norm
+        contributions.append(coefficient * min(1.0, max(-1.0, expectation)))
     return finite_fsum(contributions) if contributions else 0.0
 
 
@@ -1042,66 +1302,89 @@ def _group_pauli_terms(
     return groups
 
 
-def _counts_pauli_expectation(
-    counts: Mapping[str, int],
-    terms: Sequence[tuple[list[tuple[int, str]], float]],
-) -> float:
+def _measured_pauli_values(counts: Mapping[str, int], masks: set[int]) -> dict[int, float]:
     total = sum(counts.values())
-    if total <= 0:
-        raise RuntimeError("gate-based optimization returned no measurement samples")
-    contributions = []
-    for operators, coefficient in terms:
-        if not operators:
-            contributions.append(coefficient)
-            continue
-        weighted = 0
-        for bitstring, count in counts.items():
-            spins = _bit_to_spin(bitstring, len(bitstring))
-            eigenvalue = math.prod(-spins[qubit] for qubit, _ in operators)
-            weighted += eigenvalue * count
-        contributions.append(coefficient * (weighted / total))
-    return finite_fsum(contributions) if contributions else 0.0
+    samples = [(int(bits, 2), count) for bits, count in counts.items()]
+    values = {}
+    for mask in masks:
+        odd = sum(count for bits, count in samples if (bits & mask).bit_count() % 2)
+        values[mask] = (total - 2 * odd) / total
+    return values
 
 
 def _measure_pauli_terms(
     circuit_builder: Callable[[], Any],
-    terms: Sequence[tuple[list[tuple[int, str]], float]],
+    term_sets: Sequence[Sequence[tuple[list[tuple[int, str]], float]]],
     execution: QuantumRun,
     mode: str,
     n_qubits: int,
-) -> tuple[float, list[str], list[dict[str, Any]]]:
-    if not terms:
-        return 0.0, [], []
+) -> tuple[list[float], list[str], list[dict[str, Any]]]:
+    """Estimate each Pauli sum on the same prepared state.
+
+    Every basis circuit depends only on that state, so all of them run as one independent
+    batch.
+    """
+
     if mode == "local":
         raw = _run_circuit(circuit_builder(), execution, mode)
         statevector = getattr(raw, "statevector", None)
         if statevector is None:
             raise RuntimeError("local simulator did not return a statevector")
-        return _statevector_expectation(statevector, terms), [], []
-    contributions = []
+        return (
+            [_statevector_expectation(statevector, terms) if terms else 0.0 for terms in term_sets],
+            [],
+            [],
+        )
+    circuits = []
+    plans = []
+    circuit_by_rotations = {}
+    masks_by_circuit: list[set[int]] = []
+    for terms in term_sets:
+        plan = []
+        for basis, group_terms in _group_pauli_terms(terms):
+            if not basis:
+                plan.extend((None, 0, coefficient) for _, coefficient in group_terms)
+                continue
+            # Unrotated qubits are already measured in Z. All sums can share the
+            # measurements of a given basis on the same prepared state.
+            rotations = tuple(sorted((qubit, pauli) for qubit, pauli in basis.items() if pauli != "Z"))
+            index = circuit_by_rotations.get(rotations)
+            if index is None:
+                circuit = circuit_builder()
+                for qubit, pauli in rotations:
+                    if pauli == "Y":
+                        circuit.sdg(qubit)
+                    circuit.h(qubit)
+                circuit.measure_all()
+                index = len(circuits)
+                circuit_by_rotations[rotations] = index
+                circuits.append(circuit)
+                masks_by_circuit.append(set())
+            for operators, coefficient in group_terms:
+                mask = sum(1 << qubit for qubit, _ in operators)
+                masks_by_circuit[index].add(mask)
+                plan.append((index, mask, coefficient))
+        plans.append(plan)
+    raws = _run_circuits(circuits, execution, mode)
     job_ids = []
     qpu_metadata = []
-    for basis, group_terms in _group_pauli_terms(terms):
-        if not basis:
-            contributions.append(finite_fsum([coefficient for _, coefficient in group_terms]))
-            continue
-        circuit = circuit_builder()
-        for qubit, pauli in basis.items():
-            if pauli == "X":
-                circuit.h(qubit)
-            elif pauli == "Y":
-                circuit.sdg(qubit)
-                circuit.h(qubit)
-        circuit.measure_all()
-        raw = _run_circuit(circuit, execution, mode)
+    measurements = []
+    for raw, masks in zip(raws, masks_by_circuit, strict=True):
         counts = _validate_counts(dict(raw.counts or {}), n_qubits)
-        contributions.append(_counts_pauli_expectation(counts, group_terms))
+        measurements.append(_measured_pauli_values(counts, masks))
         job_id, metadata = _raw_execution_metadata(raw)
         if job_id:
             job_ids.append(job_id)
         if metadata:
             qpu_metadata.append(metadata)
-    return finite_fsum(contributions), job_ids, qpu_metadata
+    values = []
+    for plan in plans:
+        contributions = [
+            coefficient if index is None else coefficient * measurements[index][mask]
+            for index, mask, coefficient in plan
+        ]
+        values.append(finite_fsum(contributions) if contributions else 0.0)
+    return values, job_ids, qpu_metadata
 
 
 __all__ = [

@@ -24,7 +24,7 @@ Compiled size can exceed source size. Constraint slack, domain encodings, logica
 
 Record source variables, constraints, polynomial degree, and nonzero terms separately from exported columns, rows, and nonzeros. Domain encoding and constraint reformulation can substantially increase the representation passed to a solver.
 
-Use `model.variables()` and `model.constraints` to enumerate model variables and stored constraints; generated modelling variables can already be present. `inspect(model)` reports the classified representation and work metrics; a target-specific export establishes its compiled size. Validation and inspection do not solve a model. See [inspection operations](../automation.md#inspection-operations) and [transformation records](transformations.md#transformation-records).
+Use `model.variables()` and `model.constraints` to enumerate model variables and stored constraints; generated modelling variables can already be present. `inspect(model)` reports the classified representation and work metrics; a target-specific export establishes its compiled size. Validation and inspection do not solve a model. See [inspection operations](../automation.md#3-inspect-the-model) and [transformation records](transformations.md#transformation-records).
 
 For a linear matrix with `m` rows and `n` columns, dense binary64 coefficients require `8*m*n` bytes before array and model metadata. A 20,000-by-10,000 dense matrix alone requires 1.6 GB. CSR storage instead grows with nonzero coefficients, index arrays, and row pointers. Keep `sparse_matrix=True` unless the receiving API requires dense data.
 

@@ -32,10 +32,13 @@ _Key = TypeVar("_Key", bound=Hashable)
 
 
 def _objective_values_agree(reported: float, recomputed: float) -> bool:
+    """Compare the platform objective against the submitted objective at its solution."""
+
     difference = abs(reported - recomputed)
     tolerance = max(
         OBJECTIVE_CONSISTENCY_TOLERANCE,
-        OBJECTIVE_CONSISTENCY_RELATIVE_TOLERANCE * max(1.0, abs(reported), abs(recomputed)),
+        OBJECTIVE_CONSISTENCY_RELATIVE_TOLERANCE
+        * max(1.0, abs(reported), abs(recomputed)),
     )
     return math.isfinite(difference) and round(difference) <= tolerance
 
@@ -57,6 +60,43 @@ def finite_fsum(values: Collection[float]) -> float:
     if not math.isfinite(total):
         raise OverflowError("floating-point sum is not finite")
     return total
+
+
+_fma = getattr(math, "fma", None)
+
+
+def finite_sum_products(products: Iterable[Iterable[float]], constants: Iterable[float] = ()) -> float:
+    """Sum products of binary64 inputs, rounding only the final result."""
+
+    parts = list(constants)
+    exact = Fraction()
+    for factors in products:
+        sign = 1.0
+        nontrivial = []
+        for value in factors:
+            if not value:
+                break
+            if value == -1:
+                sign = -sign
+            elif value != 1:
+                nontrivial.append(float(value))
+        else:
+            if not nontrivial:
+                parts.append(sign)
+            elif len(nontrivial) == 1:
+                parts.append(sign * nontrivial[0])
+            elif len(nontrivial) == 2 and _fma is not None:
+                left, right = nontrivial
+                high = left * right
+                if math.isfinite(high) and abs(high) >= 2.0 ** -969:
+                    parts.extend((sign * high, sign * _fma(left, right, -high)))
+                else:
+                    exact += math.prod(map(Fraction, nontrivial), start=Fraction(sign))
+            else:
+                exact += math.prod(map(Fraction, nontrivial), start=Fraction(sign))
+    if not exact:
+        return finite_fsum(parts)
+    return float(sum(map(Fraction, parts), start=exact))
 
 
 def fsum_by_key(items: Iterable[tuple[_Key, float]]) -> dict[_Key, float]:
@@ -83,6 +123,8 @@ def fsum_by_key(items: Iterable[tuple[_Key, float]]) -> dict[_Key, float]:
 def is_finite_real(value, *, allow_bool: bool = False) -> bool:
     """Return whether a value is a finite real representable as binary64."""
 
+    if type(value) is float:
+        return math.isfinite(value)
     if (isinstance(value, bool) and not allow_bool) or not isinstance(value, numbers.Real):
         return False
     try:

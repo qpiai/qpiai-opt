@@ -11,6 +11,30 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from .._numeric import is_finite_real
 
 _ResultT = TypeVar("_ResultT", bound=BaseModel)
+_EXECUTION_FIELDS = ("hardware", "tier", "hardware_label", "allocation", "credits_used")
+
+
+def _platform_execution(job: Any) -> dict[str, Any]:
+    """Return the execution metadata a completed platform job record reports."""
+
+    hardware = job.hardware.lower() if job.hardware is not None else None
+    return {
+        "hardware": hardware,
+        # The platform marks QPU jobs with the routing tier "QPU"; it is not a solver tier.
+        "tier": None if hardware == "qpu" or job.solver_tier == "QPU" else job.solver_tier,
+        "hardware_label": job.hardware_label,
+        "allocation": job.execution_mode,
+        # Credits are settled when the job completes; earlier values are not charges.
+        "credits_used": job.credits_used if job.normalized_status.value == "completed" else None,
+    }
+
+
+def _submission_execution(job: Any) -> dict[str, Any]:
+    """Return the routing a submission acknowledgement reports; nothing is charged yet."""
+
+    routing = _platform_execution(job)
+    del routing["credits_used"]
+    return routing
 
 
 class SolveInfo(BaseModel):
@@ -74,6 +98,28 @@ class SolveInfo(BaseModel):
             "platform solver configuration may be omitted."
         ),
     )
+    hardware: str | None = Field(
+        default=None,
+        description="Hardware category the platform ran the job on (cpu, gpu or qpu), or null.",
+    )
+    tier: str | None = Field(
+        default=None,
+        description="Classical solver tier the platform ran the job on, or null.",
+    )
+    hardware_label: str | None = Field(
+        default=None,
+        description="Platform description of the hardware, or null.",
+    )
+    allocation: str | None = Field(
+        default=None,
+        description="Platform allocation (shared or dedicated), or null.",
+    )
+    credits_used: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+        description="Credits the platform charged, or null when not reported in full.",
+    )
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -113,6 +159,15 @@ class SolveInfo(BaseModel):
 
     @model_validator(mode="after")
     def validate_solution_semantics(self):
+        qpu = self.hardware is not None and self.hardware.casefold() == "qpu"
+        if self.tier is not None and (qpu or self.tier.casefold() == "qpu"):
+            raise ValueError("QPU execution cannot report a classical tier")
+        if qpu and self.optimality_proven:
+            raise ValueError("QPU execution cannot establish global optimality")
+        if self.execution_mode == "local" and any(
+            getattr(self, name) is not None for name in _EXECUTION_FIELDS
+        ):
+            raise ValueError("local results cannot contain platform execution metadata")
         if self.has_usable_solution and self.solution_feasible is not True:
             raise ValueError("a usable solution must be feasible")
         if self.solution_feasible is True and not self.has_usable_solution:
@@ -239,12 +294,25 @@ def _common_linear_outcome(
     return "unknown"
 
 
-def _normalize_runtime_payload(payload: dict, *, fallback_s: float | None = None) -> dict:
+def _normalize_runtime_payload(payload: dict, *, fallback_s: float | None = None, legacy_annealing: bool = False) -> dict:
     """Translate the solver-service timing fields at the transport boundary."""
 
     normalized = dict(payload)
     compute_time = normalized.pop("compute_time", None)
     solver_time = normalized.pop("solver_time", None)
+    if legacy_annealing:
+        legacy_seconds = normalized.pop("time", None)
+        legacy_microseconds = normalized.pop("execution_time_us", None)
+        durations = [value for value in (legacy_seconds, legacy_microseconds) if value is not None]
+        if any(not is_finite_real(value) or value < 0 for value in durations):
+            raise ValueError("Legacy solver timing fields must contain finite nonnegative durations")
+        if legacy_microseconds is not None:
+            measured = float(legacy_microseconds) / 1_000_000
+            if legacy_seconds is not None and not math.isclose(legacy_seconds, measured, rel_tol=1e-9, abs_tol=1e-12):
+                raise ValueError("Legacy solver timing fields disagree")
+            legacy_seconds = measured
+        if solver_time is None and normalized.get("solver_time_s") is None:
+            solver_time = legacy_seconds
     if compute_time is not None:
         if (
             normalized.get("compute_time_s") is not None
@@ -282,6 +350,7 @@ def _validated_result_update(result: _ResultT, **updates: Any) -> _ResultT:
     if solve_info:
         solve_info["problem_class"] = updated_class
         solve_info["execution_mode"] = payload["execution_mode"]
+        solve_info.update({name: payload.get(name) for name in _EXECUTION_FIELDS})
     return type(result).model_validate(payload)
 
 
@@ -325,6 +394,13 @@ def _default_solve_info_payload(result: BaseModel) -> dict[str, Any]:
             getattr(result, "model_status", None),
             has_solution=has_solution,
         )
+        objective, bound = getattr(result, "objective", None), getattr(result, "best_bound", None)
+        if outcome == "optimal" and objective is not None and bound is not None:
+            from .milp.models import _bound_matches
+
+            if not _bound_matches(objective, bound, problem_class=problem_class):
+                # The solver stopped at its relative or absolute gap: the bound is all it proved.
+                outcome = "feasible"
         termination = outcome if outcome != "feasible" else "completed"
         has_usable_solution = has_solution and outcome in {
             "optimal",
@@ -335,12 +411,22 @@ def _default_solve_info_payload(result: BaseModel) -> dict[str, Any]:
         optimality_proven = None if outcome == "unknown" else outcome == "optimal"
         guarantee = {
             "optimal": "global_optimum",
-            "feasible": "feasible_only",
             "infeasible": "infeasibility_proven",
             "unbounded": "unboundedness_proven",
-        }.get(outcome, "none" if outcome in {"limit_reached", "failed"} else "unknown")
+        }.get(outcome)
+        if guarantee is None:
+            guarantee = (
+                "best_bound"
+                if outcome in {"feasible", "limit_reached"} and bound is not None
+                else "feasible_only"
+                if has_usable_solution
+                else "unknown"
+                if outcome == "unknown"
+                else "none"
+            )
 
     return {
+        **{name: getattr(result, name, None) for name in _EXECUTION_FIELDS},
         "problem_class": problem_class,
         "execution_mode": execution_mode,
         "provider": provider,
@@ -364,6 +450,7 @@ def _attach_solve_info(result: _ResultT, **updates: Any) -> _ResultT:
     if result.solve_info is not None:
         metadata.update(result.solve_info.model_dump())
     metadata.update(updates)
+    metadata.update({name: getattr(result, name, None) for name in _EXECUTION_FIELDS})
     result.solve_info = SolveInfo.model_validate(metadata)
     return result
 
@@ -409,6 +496,28 @@ class TimedSolveResult(BaseModel):
         description="Computation including preparation and result processing, in seconds, or null when unavailable.",
     )
     solve_info: SolveInfo | None = None
+    hardware: str | None = Field(
+        default=None,
+        description="Hardware category the platform ran the job on (cpu, gpu or qpu), or null.",
+    )
+    tier: str | None = Field(
+        default=None,
+        description="Classical solver tier the platform ran the job on, or null.",
+    )
+    hardware_label: str | None = Field(
+        default=None,
+        description="Platform description of the hardware, or null.",
+    )
+    allocation: str | None = Field(
+        default=None,
+        description="Platform allocation (shared or dedicated), or null.",
+    )
+    credits_used: int | None = Field(
+        default=None,
+        ge=0,
+        strict=True,
+        description="Credits the platform charged, or null when not reported in full.",
+    )
 
     model_config = ConfigDict(extra="forbid")
 
@@ -430,11 +539,24 @@ class TimedSolveResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_provenance(self):
+        qpu = self.hardware is not None and self.hardware.casefold() == "qpu"
+        if self.tier is not None and (qpu or self.tier.casefold() == "qpu"):
+            raise ValueError("QPU execution cannot report a classical tier")
+        if qpu and not hasattr(self, "quantum"):
+            raise ValueError("QPU execution requires a quantum result")
         if self.execution_mode == "local" and (
             self.job_id is not None or self.problem_id is not None
         ):
             raise ValueError("local results cannot contain platform job or problem identifiers")
+        if self.execution_mode == "local" and any(
+            getattr(self, name) is not None for name in _EXECUTION_FIELDS
+        ):
+            raise ValueError("local results cannot contain platform execution metadata")
         if self.solve_info is not None:
+            if any(
+                getattr(self.solve_info, name) != getattr(self, name) for name in _EXECUTION_FIELDS
+            ):
+                raise ValueError("solve_info must describe the result's platform execution")
             if (
                 self.solve_info.problem_class != self.problem_class
                 or self.solve_info.execution_mode != self.execution_mode

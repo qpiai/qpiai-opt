@@ -23,188 +23,345 @@
 <div class="top-actions"><button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle color theme">◐</button><a class="icon-button" href="https://github.com/qpiai/qpiai-opt" aria-label="QpiAI Opt source repository" rel="noreferrer">↗</a></div>
 </header>
 <div class="shell">
-<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="active" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
+<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="templates.html">Problem templates</a><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="active" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="" href="api-templates.html">Combinatorial template API reference</a><a class="" href="api-templates-industrial.html">Industrial template API reference</a><a class="" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
 <main class="main" id="content"><div class="breadcrumbs"><a href="index.html">Docs</a><span aria-hidden="true">&gt;</span><span>Platform</span><span aria-hidden="true">&gt;</span><span>Automation and agent workflows</span></div><article class="doc-content"><h1 id="automation-and-agent-workflows">Automation and agent workflows</h1>
-<p>Use the SDK's Python operations to prepare a model, select an execution route, verify a result, and manage platform jobs. This guide covers workflow decisions; the linked references define signatures, options, fields, and mathematical contracts.</p>
-<h2 id="before-executing-a-task">Before executing a task</h2>
+<p>Start here when a script, service, or agent has to solve an optimization problem with QpiAI Opt. The guide goes from a stated problem to a checked answer and names the page to open at each step. Those pages define every signature, option, and field.</p>
+<h2 id="rules">Rules</h2>
 <ol>
-<li>Define the objective, sense, variable domains, constraints, and required output. Choose encoding resolution, penalty controls, feasibility tolerance, solution guarantee, and execution budget where needed.</li>
-<li>Install with <code>python -m pip install qpiai-opt</code> and select the relevant guide below. Check the installed version with <code>importlib.metadata.version("qpiai-opt")</code>.</li>
-<li>Restore canonical IR with <code>from_ir(problem_ir)</code> when necessary, then inspect the problem before execution. Keep the source model and compiled representation for verification and result retrieval.</li>
-<li>Select local or platform execution. Platform jobs and paid fallback require the caller's authorization and resource budget.</li>
+<li>Local solving is free. <code>mode="platform"</code>, <code>submit()</code>, <code>allow_platform=True</code>, and runs on a QPU or QCloud simulator can consume credits. Use them only when the caller has authorized the cost.</li>
+<li>Let the caller choose the QPU, QCloud simulator, hardware, or solver tier. If none was chosen, solve locally.</li>
+<li>Ask for missing data. Do not invent bounds, coefficients, capacities, or penalty weights.</li>
+<li>Check every result before using it. A returned solution can be infeasible, and a feasible one is not necessarily optimal.</li>
+<li>Submit a platform job once. After a timeout or a lost connection, look for the existing job before submitting again.</li>
+<li>Read API keys from the environment or a secret store. Keep them out of code, logs, saved models, and results.</li>
 </ol>
-<p>Obtain a free Opt API key at <a href="https://opt.qpiai.tech/">QpiAI Opt</a> for calls using <code>Client</code>, or a free QCloud API key at <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a> for gate-based optimization. Load credentials from the application's secret store. Modelling, inspection, conversion, and result evaluation require no credentials; local solving verifies the appropriate key online before computation.</p>
-<h2 id="choose-the-right-guide">Choose the right guide</h2>
-<table>
-<thead>
-<tr>
-<th>Task</th>
-<th>Reference</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Install or navigate the SDK</td>
-<td><a href="getting-started.html">Getting started</a>, <a href="manual.html">user manual</a></td>
-</tr>
-<tr>
-<td>Build or update a model</td>
-<td><a href="modelling-workflows.html">Modelling workflows</a>, <a href="milp-modeller.html">MILP</a>, <a href="qp-modeller.html">QP</a>, <a href="qubo-modeller.html">QUBO</a>, <a href="hubo-modeller.html">HUBO</a>, <a href="ising-modeller.html">Ising</a></td>
-</tr>
-<tr>
-<td>Run gate-based optimization</td>
-<td><a href="quantum-optimization.html">Gate-based optimization workflow</a>, <a href="api-quantum.html">gate-based optimization API</a></td>
-</tr>
-<tr>
-<td>Select execution and options</td>
-<td><a href="local-solving.html">Local and platform routing</a></td>
-</tr>
-<tr>
-<td>Exchange models or retain source coordinates</td>
-<td><a href="model-ir.html">Canonical IR</a>, <a href="api-solvers.html#conversion-routes">conversions</a>, <a href="interoperability.html">interoperability and OMMX</a></td>
-</tr>
-<tr>
-<td>Interpret results</td>
-<td><a href="local-solving.html#completed-result-contract">Result contract</a>, <a href="quantum-optimization.html#results-and-automation">gate-based optimization results</a></td>
-</tr>
-<tr>
-<td>Manage platform jobs, resources, or credits</td>
-<td><a href="platform-client.html">Platform client</a>, <a href="platform-client.html#credit-usage-and-allocations">credit usage and quotas</a></td>
-</tr>
-<tr>
-<td>Look up imports, schemas, or failures</td>
-<td><a href="public-api.html">Public API index</a>, <a href="api-solvers.html">solver API</a>, <a href="api-solvers.html#schema-inventory">schema inventory</a>, <a href="exceptions.html">exceptions</a></td>
-</tr>
-</tbody>
-</table>
-<h2 id="inspection-operations">Inspection operations</h2>
-<p>Call <code>inspect(problem)</code> to validate the representation and obtain <code>problem_class</code>, <code>representation</code>, <code>metrics</code>, and <code>valid=True</code>; invalid inputs raise. Metrics vary by problem class. Inspection does not prove feasibility or guarantee that a problem fits local limits.</p>
-<p>For gate-based optimization, compile an algebraic model first with <code>model.compile(target="QUBO", **compile_options)</code> or <code>model.compile(target="ISING", **compile_options)</code>, choosing its encoding options explicitly. Construct the algorithm and call <code>inspect(problem, algorithm=algorithm)</code> to check compatibility and circuit metrics. Hamiltonian inputs and higher-order models follow the <a href="quantum-optimization.html#hamiltonian-conversion-and-circuit-inspection">gate-based optimization input and conversion rules</a>.</p>
-<p>Use <code>classify(problem)</code> for identification, <code>provider_capabilities()</code> for execution capabilities, and <code>LOCAL_LIMITS</code> for local capacity. These operations do not solve or submit work. See the <a href="api-solvers.html#function-inspect">inspection API</a> and <a href="local-solving.html#structural-limits">local limits</a>.</p>
-<h2 id="deterministic-decision-procedure">Deterministic decision procedure</h2>
-<p>Import operations from <code>qpiai_opt.opt_solvers</code>, modelling and IR functions from <code>qpiai_opt.opt_modeller</code>, and gate-based optimization algorithms and configuration from <code>qpiai_opt.quantum</code>.</p>
-<p>For gate-based optimization, authenticate with <code>QpiAIQuantumAuth.login(api_key=QCLOUD_API_KEY)</code> and construct <code>execution = QuantumRun()</code>, setting execution options as needed. For calls without <code>algorithm</code>, construct <code>client = Client(api_key=OPT_API_KEY)</code>. Assign the result of the selected call below to <code>solve_result</code>.</p>
-<table>
-<thead>
-<tr>
-<th>Route</th>
-<th>Call</th>
-<th>Execution scope</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>Local gate-based optimization</td>
-<td><code>solve(problem, algorithm=algorithm, execution=execution)</code></td>
-<td>Authenticated QpiAI local quantum simulator.</td>
-</tr>
-<tr>
-<td>Gate-based optimization on QCloud</td>
-<td><code>solve(problem, mode="platform", algorithm=algorithm, execution=execution)</code></td>
-<td>QCloud circuit execution; can consume credits.</td>
-</tr>
-<tr>
-<td>Local</td>
-<td><code>solve(problem, client=client)</code></td>
-<td>Default route; free authenticated local computation.</td>
-</tr>
-<tr>
-<td>Platform</td>
-<td><code>solve(problem, mode="platform", client=client)</code></td>
-<td>Explicit platform job; can consume credits.</td>
-</tr>
-<tr>
-<td>Local-first</td>
-<td><code>solve(problem, mode="auto", client=client)</code></td>
-<td>Local only unless <code>allow_platform=True</code> also authorizes fallback.</td>
-</tr>
-</tbody>
-</table>
-<p>Gate-based optimization rejects <code>mode="auto"</code>, <code>allow_platform=True</code>, and the Opt <code>Client</code>. Configure QCloud device selection through <code>QuantumRun</code>; use the <a href="quantum-optimization.html">gate-based optimization guide</a> for supported settings.</p>
-<p>QP is local-only. Automatic fallback occurs only after <code>LocalLimitExceeded</code>. Authentication, validation, transport, and solver failures do not trigger fallback. Omit options whose value is <code>None</code>; options for the wrong class raise. Use the <a href="local-solving.html#modes">routing modes and option reference</a> before selecting fallback or class-specific controls.</p>
-<h2 id="blocking-solve">Blocking solve</h2>
-<p>Read <code>solve_result.info()</code> before accepting an optimization candidate. Check <code>has_usable_solution</code>, <code>solution_feasible</code>, and <code>optimality_proven</code> against the application's required guarantee; a heuristic candidate is not an optimality proof.</p>
-<p>When a usable candidate and source <code>Model</code> are available, call <code>feasibility(model, solve_result.variable_assignment)</code> for QUBO/HUBO/Ising, or <code>feasibility(model, solve_result.solution)</code> for LP/MILP/QP. When no usable candidate exists, report the termination and guarantee and skip assignment evaluation. Generic Hamiltonian results provide <code>eigenvalue</code> without a variable assignment.</p>
-<p>Serialize results with <code>model_dump(mode="json")</code>, retaining <code>solve_info</code>. Restore them with the corresponding result class's <code>model_validate()</code> method. Validate stored <code>solve_info</code> with <code>QuantumSolveInfo</code> for <code>QuantumResult</code>, or <code>SolveInfo</code> for other result types. Full fields, guarantees, timings, and serialization are defined in the <a href="local-solving.html#completed-result-contract">result contract</a> and <a href="api-quantum.html#class-quantumresult">gate-based optimization result reference</a>.</p>
-<h2 id="nonblocking-platform-lifecycle">Nonblocking platform lifecycle</h2>
-<p>Use the optimization job lifecycle for platform calls without <code>algorithm</code>. Gate-based optimization algorithms use the blocking workflow above.</p>
-<table>
-<thead>
-<tr>
-<th>Operation</th>
-<th>Action</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>submit(problem, client=client, **options)</code></td>
-<td>Submit once; preserve the returned identifiers and original problem.</td>
-</tr>
-<tr>
-<td><code>status(client, job_id)</code></td>
-<td>Read the existing job's state without resubmitting.</td>
-</tr>
-<tr>
-<td><code>result(client, job_id, problem=original_problem)</code></td>
-<td>Retrieve a completed job as a typed result with source restoration.</td>
-</tr>
-<tr>
-<td><code>cancel(client, job_id)</code></td>
-<td>Request cancellation of a job owned by the workflow; check its state afterward.</td>
-</tr>
-</tbody>
-</table>
-<p>Retain the original problem and decoding metadata until retrieval. Omitting <code>problem</code> from <code>result()</code> returns the raw extracted payload. After an ambiguous submission failure, reconcile existing jobs before retrying. See the <a href="api-solvers.html#function-submit">submission</a>, <a href="api-solvers.html#function-status">status</a>, <a href="api-solvers.html#function-result">retrieval</a>, and <a href="api-solvers.html#function-cancel">cancellation</a> contracts, including exact return fields and failure conditions.</p>
-<h2 id="conversion-and-verification">Conversion and verification</h2>
-<p>Use <code>convert(problem, target, **options)</code> for an explicit representation change. The <a href="api-solvers.html#conversion-routes">conversion reference</a> lists every supported source/target pair, return type, option, and mathematical restriction. Retain conversion records and source metadata for decoding and source-objective interpretation.</p>
-<p><code>feasibility(model, values, tolerance=1e-6)</code> requires a complete source-name assignment and returns <code>feasible</code>, <code>objective</code>, <code>violations</code>, and <code>tolerance</code>. It also accepts the model's deterministic auxiliary columns. Use its <a href="api-solvers.html#function-feasibility">input and return contract</a> for domain diagnostics, tolerance rules, and rejected assignments.</p>
-<h2 id="schemas-and-cross-process-requests">Schemas and cross-process requests</h2>
-<p>Use <code>schemas()</code> to obtain JSON schemas for request envelopes, problems, configurations, results, and platform records:</p>
-<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">schemas</span>
-
-<span class="n">schema_map</span> <span class="o">=</span> <span class="n">schemas</span><span class="p">()</span>
-<span class="n">request_schema</span> <span class="o">=</span> <span class="n">schema_map</span><span class="p">[</span><span class="s2">"solve_request"</span><span class="p">]</span>
-<span class="n">result_schema</span> <span class="o">=</span> <span class="n">schema_map</span><span class="p">[</span><span class="s2">"solve_result"</span><span class="p">]</span>
+<h2 id="set-up">Set up</h2>
+<p>Python 3.11–3.14 is required. Install the package and confirm the version; this guide applies to 1.1.0 and later.</p>
+<div class="code-shell"><div class="code-toolbar"><span>bash</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-bash">python<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>qpiai-opt
+python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"from importlib.metadata import version; print(version('qpiai-opt'))"</span>
 </code></pre></div>
-<p>The <a href="api-solvers.html#schema-inventory">schema inventory</a> defines the available keys. Request envelopes reject unknown outer fields. Validate the selected request schema before dispatch. Use <code>from_ir()</code> to restore <code>problem_ir</code> for inspection, solve, or submission requests, or <code>model_ir</code> for feasibility requests. Pass feasibility <code>values</code> and its optional <code>tolerance</code>; job requests carry <code>job_id</code>. Supply an Opt <code>Client</code> separately for <code>solve()</code> calls without <code>algorithm</code> and for job operations. Inspection and feasibility need no client. Credentials and client/session state stay outside IR, request data, results, and logs.</p>
-<p><code>solve_request</code> does not include <code>algorithm</code> or <code>execution</code>. A gate-based optimization integration selects and constructs its algorithm through the Python API, validates settings with <code>QuantumRun</code>, and supplies QCloud authentication separately; algorithm instances, callbacks, and circuits are not serialized by these request schemas.</p>
+<table>
+<thead>
+<tr>
+<th>Work</th>
+<th>Credential</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Building, inspecting, converting, and checking models</td>
+<td>None</td>
+</tr>
+<tr>
+<td>Local solving, platform jobs, and QPU runs</td>
+<td>Opt API key from <a href="https://opt.qpiai.tech/">QpiAI Opt</a>, passed to <code>Client(api_key=...)</code></td>
+</tr>
+<tr>
+<td>Gate-based algorithms on the local simulator or a QCloud simulator</td>
+<td>QCloud API key from <a href="https://qcloud.qpiai.tech/">QpiAI QCloud</a>, passed to <code>QpiAIQuantumAuth.login(api_key=...)</code></td>
+</tr>
+</tbody>
+</table>
+<p>Registration and both keys are free. The SDK does not read environment variables itself. The examples use <code>QPIAI_OPT_API_KEY</code> and <code>QPIAI_QCLOUD_API_KEY</code>. Local solving needs an internet connection because the key is verified before each solve.</p>
+<h2 id="procedure">Procedure</h2>
+<h3 id="1-state-the-problem">1. State the problem</h3>
+<p>Write down the decisions, the domain and bounds of each one, the objective and whether it is minimized or maximized, every constraint, and the units. Then settle what the caller needs: a proven optimum or a good feasible solution, and by when.</p>
+<h3 id="2-choose-a-template-or-build-a-model">2. Choose a template or build a model</h3>
+<p>Look for the problem in the <a href="templates.html#catalogue">template catalogue</a> first. It covers 57 problems, including routing, scheduling, assignment, packing, network flow, and partitioning. A template takes the problem data, builds a correct model, and returns the answer in the terms of the problem.</p>
+<p>If no template fits, build a <code>Model</code> and let its structure decide the class:</p>
+<table>
+<thead>
+<tr>
+<th>Problem</th>
+<th>Class</th>
+<th>Guide</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Linear objective and constraints, continuous variables</td>
+<td>LP</td>
+<td><a href="milp-modeller.html">LP and MILP</a></td>
+</tr>
+<tr>
+<td>The same with integer or binary variables, logical conditions, or SOS constraints</td>
+<td>MILP</td>
+<td><a href="milp-modeller.html">LP and MILP</a></td>
+</tr>
+<tr>
+<td>Convex quadratic objective, continuous variables, linear constraints</td>
+<td>QP</td>
+<td><a href="qp-modeller.html">QP</a></td>
+</tr>
+<tr>
+<td>Quadratic objective in binary variables</td>
+<td>QUBO</td>
+<td><a href="qubo-modeller.html">QUBO</a></td>
+</tr>
+<tr>
+<td>Polynomial of degree three or higher in binary variables</td>
+<td>HUBO</td>
+<td><a href="hubo-modeller.html">HUBO</a></td>
+</tr>
+<tr>
+<td>Fields and pair couplings between spins</td>
+<td>Ising</td>
+<td><a href="ising-modeller.html">Ising</a></td>
+</tr>
+</tbody>
+</table>
+<p>Prefer LP or MILP when the problem can be written that way, since those solvers can prove optimality. Use QUBO, HUBO, or Ising when the problem is naturally a polynomial in binary or spin variables, or when the caller wants annealing or a gate-based algorithm. An existing <code>.lp</code> or <code>.mps</code> file, plain or gzip, can be passed to <code>solve()</code> as a path.</p>
+<p>Mixed-integer quadratic, quadratically constrained, conic, and general nonlinear problems are not supported. Report that, or reformulate with the caller's agreement, for example with a <a href="piecewise-linear.html">piecewise-linear approximation</a>.</p>
+<h3 id="3-inspect-the-model">3. Inspect the model</h3>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_modeller</span><span class="w"> </span><span class="kn">import</span> <span class="n">Integer</span><span class="p">,</span> <span class="n">Model</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">LOCAL_LIMITS</span><span class="p">,</span> <span class="n">inspect</span>
+
+<span class="n">chairs</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="s2">"chairs"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">40</span><span class="p">)</span>
+<span class="n">tables</span> <span class="o">=</span> <span class="n">Integer</span><span class="p">(</span><span class="s2">"tables"</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">)</span>
+
+<span class="n">model</span> <span class="o">=</span> <span class="n">Model</span><span class="p">(</span><span class="s2">"workshop"</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">maximize</span><span class="p">(</span><span class="mi">45</span> <span class="o">*</span> <span class="n">chairs</span> <span class="o">+</span> <span class="mi">80</span> <span class="o">*</span> <span class="n">tables</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">add_constraint</span><span class="p">(</span><span class="mi">5</span> <span class="o">*</span> <span class="n">chairs</span> <span class="o">+</span> <span class="mi">20</span> <span class="o">*</span> <span class="n">tables</span> <span class="o">&lt;=</span> <span class="mi">400</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"wood"</span><span class="p">)</span>
+<span class="n">model</span><span class="o">.</span><span class="n">add_constraint</span><span class="p">(</span><span class="mi">10</span> <span class="o">*</span> <span class="n">chairs</span> <span class="o">+</span> <span class="mi">15</span> <span class="o">*</span> <span class="n">tables</span> <span class="o">&lt;=</span> <span class="mi">450</span><span class="p">,</span> <span class="n">label</span><span class="o">=</span><span class="s2">"labour"</span><span class="p">)</span>
+
+<span class="n">report</span> <span class="o">=</span> <span class="n">inspect</span><span class="p">(</span><span class="n">model</span><span class="p">)</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"problem_class"</span><span class="p">])</span>  <span class="c1"># "MILP"</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">report</span><span class="p">[</span><span class="s2">"metrics"</span><span class="p">][</span><span class="s2">"variables"</span><span class="p">])</span>  <span class="c1"># 2</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">LOCAL_LIMITS</span><span class="p">[</span><span class="s2">"MILP"</span><span class="p">][</span><span class="s2">"variables"</span><span class="p">])</span>  <span class="c1"># 20000</span>
+</code></pre></div>
+<p><code>inspect()</code> validates the model and raises on invalid input. Confirm that <code>problem_class</code> is the class you intended, and compare the <a href="api-solvers.html#inspection-metrics"><code>metrics</code></a> with <a href="local-solving.html#structural-limits"><code>LOCAL_LIMITS</code></a>. Inspection does not test whether a feasible solution exists. <code>print(model.summary())</code> lists the objective, domains, and constraints for comparison with the problem statement.</p>
+<h3 id="4-choose-where-to-run">4. Choose where to run</h3>
+<table>
+<thead>
+<tr>
+<th>Run on</th>
+<th>Call</th>
+<th>Can consume credits</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Local solver (default)</td>
+<td><code>solve(problem, client=client)</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>Local solver, then the platform if a local limit is exceeded</td>
+<td><code>solve(problem, mode="auto", allow_platform=True, client=client)</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>QpiAI Platform</td>
+<td><code>solve(problem, mode="platform", client=client)</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>Local quantum simulator</td>
+<td><code>solve(problem, algorithm=algorithm, execution=QuantumRun(...))</code></td>
+<td>No</td>
+</tr>
+<tr>
+<td>QPU</td>
+<td><code>solve(problem, mode="platform", client=client, hardware="qpu", algorithm=algorithm, execution=QuantumRun(device_name=...))</code></td>
+<td>Yes</td>
+</tr>
+<tr>
+<td>QCloud simulator</td>
+<td><code>solve(problem, mode="platform", algorithm=algorithm, execution=QuantumRun(device_name=...))</code></td>
+<td>Yes</td>
+</tr>
+</tbody>
+</table>
+<p>A template's <code>solve()</code> method takes the same keywords. QP runs only on the local solver. Time limits, annealing reads, seeds, and platform hardware are described under <a href="local-solving.html#local-options">local options</a> and <a href="local-solving.html#platform-hardware-and-tier">platform hardware and tier</a>. An option that does not apply to the problem class raises an error.</p>
+<p>Gate-based algorithms accept QUBO and Ising problems and Hamiltonians, and need the <code>quantum</code> extra. Read <a href="quantum-optimization.html">Gate-based optimization</a> before using one.</p>
+<h3 id="5-solve-and-check">5. Solve and check</h3>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span><span class="p">,</span> <span class="n">feasibility</span><span class="p">,</span> <span class="n">solve</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"QPIAI_OPT_API_KEY"</span><span class="p">])</span>
+<span class="n">result</span> <span class="o">=</span> <span class="n">solve</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+<span class="n">info</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">info</span><span class="p">()</span>
+
+<span class="k">if</span> <span class="n">info</span><span class="o">.</span><span class="n">has_usable_solution</span><span class="p">:</span>
+    <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">problem_class</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"LP"</span><span class="p">,</span> <span class="s2">"MILP"</span><span class="p">,</span> <span class="s2">"QP"</span><span class="p">}:</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">solution</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">values</span> <span class="o">=</span> <span class="n">result</span><span class="o">.</span><span class="n">variable_assignment</span>
+    <span class="n">check</span> <span class="o">=</span> <span class="n">feasibility</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">values</span><span class="p">)</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">[</span><span class="s2">"feasible"</span><span class="p">])</span>  <span class="c1"># True</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">check</span><span class="p">[</span><span class="s2">"objective"</span><span class="p">])</span>  <span class="c1"># 2200.0</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">values</span><span class="p">)</span>  <span class="c1"># {"chairs": 24.0, "tables": 14.0}</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">guarantee</span><span class="p">)</span>  <span class="c1"># "global_optimum"</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">info</span><span class="o">.</span><span class="n">termination</span><span class="p">)</span>
+</code></pre></div>
+<p><code>feasibility()</code> evaluates the original constraints and objective independently of the solver. Use the fields of <code>info</code> to decide what may be claimed:</p>
+<table>
+<thead>
+<tr>
+<th>Result</th>
+<th>Report</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>has_usable_solution</code> is <code>False</code></td>
+<td>No solution. Give <code>termination</code>, such as <code>"infeasible"</code>, <code>"unbounded"</code>, or <code>"limit_reached"</code>.</td>
+</tr>
+<tr>
+<td><code>optimality_proven</code> is <code>True</code></td>
+<td>Optimal solution.</td>
+</tr>
+<tr>
+<td><code>has_usable_solution</code> is <code>True</code> and <code>optimality_proven</code> is not</td>
+<td>Best solution found. Do not call it optimal.</td>
+</tr>
+</tbody>
+</table>
+<p>With a template, check <code>solution.feasible</code> and <code>solution.violations</code>, then read <code>solution.result.info()</code> in the same way. <code>solve()</code> on a template raises <code>RuntimeError</code> when there is no solution to decode.</p>
+<h3 id="6-return-the-answer">6. Return the answer</h3>
+<p>Give the decisions by name, the objective with its unit, whether optimality was proven, and the problem class and execution mode. For platform work, add <code>job_id</code>, <code>problem_id</code>, and <code>credits_used</code>. <code>result.model_dump(mode="json")</code> is the complete record, and <code>type(result).model_validate(record)</code> restores it. The <a href="local-solving.html#completed-result-contract">result contract</a> defines every field.</p>
+<h2 id="run-a-platform-job-without-waiting">Run a platform job without waiting</h2>
+<p><code>solve(..., mode="platform")</code> waits for the result. To submit now and collect later, use the four job operations. They do not support gate-based algorithms.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">time</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">result</span><span class="p">,</span> <span class="n">status</span><span class="p">,</span> <span class="n">submit</span>
+
+<span class="n">job</span> <span class="o">=</span> <span class="n">submit</span><span class="p">(</span><span class="n">model</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+<span class="n">job_id</span> <span class="o">=</span> <span class="n">job</span><span class="p">[</span><span class="s2">"job_id"</span><span class="p">]</span>  <span class="c1"># store this with job["problem_id"] and the model</span>
+
+<span class="k">while</span> <span class="p">(</span><span class="n">state</span> <span class="o">:=</span> <span class="n">status</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">job_id</span><span class="p">))[</span><span class="s2">"status"</span><span class="p">]</span> <span class="ow">in</span> <span class="p">{</span><span class="s2">"pending"</span><span class="p">,</span> <span class="s2">"running"</span><span class="p">}:</span>
+    <span class="n">time</span><span class="o">.</span><span class="n">sleep</span><span class="p">(</span><span class="mi">10</span><span class="p">)</span>
+
+<span class="k">if</span> <span class="n">state</span><span class="p">[</span><span class="s2">"status"</span><span class="p">]</span> <span class="o">==</span> <span class="s2">"completed"</span><span class="p">:</span>
+    <span class="n">platform_result</span> <span class="o">=</span> <span class="n">result</span><span class="p">(</span><span class="n">client</span><span class="p">,</span> <span class="n">job_id</span><span class="p">,</span> <span class="n">problem</span><span class="o">=</span><span class="n">model</span><span class="p">)</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="nb">print</span><span class="p">(</span><span class="n">state</span><span class="p">[</span><span class="s2">"status"</span><span class="p">],</span> <span class="n">state</span><span class="p">[</span><span class="s2">"error"</span><span class="p">])</span>
+</code></pre></div>
+<p>Pass the same <code>problem</code> to <code>result()</code> that was submitted. It maps the platform's answer back to the variable names and objective of the model, and raises <code>ValueError</code> if the problem differs from the one registered for the job. Without <code>problem</code>, <code>result()</code> returns the raw payload. <code>cancel(client, job_id)</code> requests cancellation, and <code>status()</code> shows when the job has stopped. The references for <a href="api-solvers.html#function-submit"><code>submit</code></a>, <a href="api-solvers.html#function-status"><code>status</code></a>, <a href="api-solvers.html#function-result"><code>result</code></a>, and <a href="api-solvers.html#function-cancel"><code>cancel</code></a> list the returned fields and errors.</p>
+<h2 id="pass-models-between-processes">Pass models between processes</h2>
+<p>Models and problems serialize to a versioned JSON document, the <a href="model-ir.html">canonical IR</a>. <code>schemas()</code> returns JSON schemas for requests, problems, and results, which suit tool definitions and request validation.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_modeller</span><span class="w"> </span><span class="kn">import</span> <span class="n">from_ir</span><span class="p">,</span> <span class="n">to_ir</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">schemas</span>
+
+<span class="n">request</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"problem_ir"</span><span class="p">:</span> <span class="n">to_ir</span><span class="p">(</span><span class="n">model</span><span class="p">),</span> <span class="s2">"mode"</span><span class="p">:</span> <span class="s2">"local"</span><span class="p">,</span> <span class="s2">"time_limit"</span><span class="p">:</span> <span class="mi">30</span><span class="p">}</span>
+<span class="n">request_schema</span> <span class="o">=</span> <span class="n">schemas</span><span class="p">()[</span><span class="s2">"solve_request"</span><span class="p">]</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">from_ir</span><span class="p">(</span><span class="n">request</span><span class="p">[</span><span class="s2">"problem_ir"</span><span class="p">])</span>
+<span class="n">options</span> <span class="o">=</span> <span class="p">{</span><span class="n">key</span><span class="p">:</span> <span class="n">value</span> <span class="k">for</span> <span class="n">key</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">request</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">key</span> <span class="o">!=</span> <span class="s2">"problem_ir"</span><span class="p">}</span>
+<span class="n">received</span> <span class="o">=</span> <span class="n">solve</span><span class="p">(</span><span class="n">problem</span><span class="p">,</span> <span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">,</span> <span class="o">**</span><span class="n">options</span><span class="p">)</span>
+</code></pre></div>
+<p>The request schemas reject unknown fields and contain no credentials; the receiving process supplies its own <code>Client</code>. They do not describe gate-based algorithms, which are configured in Python. The <a href="api-solvers.html#schema-inventory">schema inventory</a> lists every schema and the <a href="api-solvers.html#request-fields">request fields</a>.</p>
 <h2 id="failure-handling">Failure handling</h2>
 <table>
 <thead>
 <tr>
 <th>Failure</th>
-<th>Workflow action</th>
+<th>Action</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Invalid types, domains, coefficients, or options</td>
-<td>Correct the input using the relevant API contract; rescale values outside supported numerical ranges.</td>
+<td><code>ValueError</code>, <code>TypeError</code>, <code>pydantic.ValidationError</code>, or a <a href="exceptions.html#modeller-exceptions">modelling exception</a></td>
+<td>Correct the input named in the message. Do not retry unchanged.</td>
 </tr>
 <tr>
 <td><code>LocalLimitExceeded</code></td>
-<td>Reduce the problem or select an authorized execution route.</td>
+<td>Read <code>observed</code> and <code>limits</code>. Reduce the model, or ask whether the platform may be used.</td>
 </tr>
 <tr>
 <td><code>CapabilityError</code></td>
-<td>Read <code>compatible_alternatives</code> and select a supported representation or route within the execution policy.</td>
+<td>Choose one of <code>compatible_alternatives</code> that the caller's instructions allow.</td>
 </tr>
 <tr>
 <td><code>AuthenticationError</code></td>
-<td>Correct the credential or connectivity; do not switch execution routes.</td>
+<td>Correct the key or the connection. Do not switch to another route.</td>
 </tr>
 <tr>
-<td>Ambiguous transport or submission failure</td>
-<td>Reconcile the existing job before retrying; avoid duplicate submissions.</td>
+<td>Timeout or connection error during <code>submit()</code> or a platform <code>solve()</code></td>
+<td>The job may exist. Find it with <code>client.list_problem_jobs(problem_id)</code>, using the problem ID in the exception note, or with <code>client.list_jobs()</code>. Submit again only if there is none.</td>
 </tr>
 <tr>
-<td>Failed or cancelled job</td>
-<td>Retain its identifiers and error; treat it as having no completed solution.</td>
+<td><code>TimeoutError</code> while waiting for a job</td>
+<td>The job is still running. Keep its ID and check <code>status()</code> later.</td>
+</tr>
+<tr>
+<td><code>JobFailedError</code> or <code>JobCancelledError</code></td>
+<td>There is no solution. Report the job ID and the platform's message.</td>
+</tr>
+<tr>
+<td><code>APIError</code> about a plan, tier, credits, or a device under maintenance</td>
+<td>Report the message. Do not move the job to another tier or device without the caller's decision.</td>
+</tr>
+<tr>
+<td>An error during a QPU run</td>
+<td>Completed circuit jobs may have been charged. Report the problem ID and job IDs from the exception note.</td>
 </tr>
 </tbody>
 </table>
-<p>Use the <a href="exceptions.html">exception reference</a>, <a href="local-solving.html#structured-failures">structured local failures</a>, and <a href="platform-client.html#failure-and-retry-policy">platform retry policy</a> for specific recovery rules.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 0.0.9</p><div class="pager"><a class="pager-card previous" href="platform-client.html"><span>Previous</span><strong>Platform client</strong></a><a class="pager-card next" href="public-api.html"><span>Next</span><strong>Public Python API</strong></a></div></footer></main>
-<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#before-executing-a-task">Before executing a task</a><a class="toc-level-2" href="#choose-the-right-guide">Choose the right guide</a><a class="toc-level-2" href="#inspection-operations">Inspection operations</a><a class="toc-level-2" href="#deterministic-decision-procedure">Deterministic decision procedure</a><a class="toc-level-2" href="#blocking-solve">Blocking solve</a><a class="toc-level-2" href="#nonblocking-platform-lifecycle">Nonblocking platform lifecycle</a><a class="toc-level-2" href="#conversion-and-verification">Conversion and verification</a><a class="toc-level-2" href="#schemas-and-cross-process-requests">Schemas and cross-process requests</a><a class="toc-level-2" href="#failure-handling">Failure handling</a></div></aside>
+<p>An infeasible LP or MILP is a result, not an exception: <code>info.termination</code> is <code>"infeasible"</code>. Review the constraints with the caller instead of relaxing them. See <a href="platform-client.html#failure-and-retry-policy">platform retry policy</a> and the <a href="exceptions.html">exception reference</a>.</p>
+<h2 id="where-to-look">Where to look</h2>
+<p>Open a page when the task needs it. In the published site, <a href="https://opt-docs.qpiai.tech/llms.txt">llms.txt</a> lists all pages in Markdown.</p>
+<table>
+<thead>
+<tr>
+<th>When the task is to</th>
+<th>Read</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Solve a known problem type</td>
+<td><a href="templates.html">Problem templates</a>, then the class in the <a href="api-templates.html">combinatorial</a> or <a href="api-templates-industrial.html">industrial</a> reference</td>
+</tr>
+<tr>
+<td>Build arrays of variables, update data, or solve a model repeatedly</td>
+<td><a href="modelling-workflows.html">Modelling workflows</a></td>
+</tr>
+<tr>
+<td>Look up a variable, constraint, or <code>Model</code> method</td>
+<td><a href="api-modeller.html">Modeller API</a></td>
+</tr>
+<tr>
+<td>Set solver options or read a result</td>
+<td><a href="local-solving.html">Local solving and routing</a>, <a href="api-solvers.html">solver API</a></td>
+</tr>
+<tr>
+<td>Configure a platform solver</td>
+<td><a href="qubo-solver.html">QUBO</a>, <a href="hubo-solver.html">HUBO</a>, or <a href="milp-solver.html">MILP</a> solver guide</td>
+</tr>
+<tr>
+<td>Manage jobs, workspaces, or credits</td>
+<td><a href="platform-client.html">Platform client</a></td>
+</tr>
+<tr>
+<td>Run QAOA, VQE, or another gate-based algorithm</td>
+<td><a href="quantum-optimization.html">Gate-based optimization</a>, <a href="api-quantum.html">API</a></td>
+</tr>
+<tr>
+<td>Convert between QUBO, HUBO, Ising, MILP, and OMMX</td>
+<td><a href="api-solvers.html#conversion-routes">Conversion routes</a></td>
+</tr>
+<tr>
+<td>Read or write LP, MPS, or another package's format</td>
+<td><a href="interoperability.html">Interoperability</a>, <a href="api-formats.html">representation utilities</a></td>
+</tr>
+<tr>
+<td>Find where a name is imported from</td>
+<td><a href="public-api.html">Public API index</a></td>
+</tr>
+</tbody>
+</table>
+<h2 id="before-returning-a-result">Before returning a result</h2>
+<ul>
+<li>The model matches the problem statement: sense, domains, bounds, units, and every constraint.</li>
+<li><code>feasibility()</code> or <code>solution.feasible</code> is <code>True</code> for the values being returned.</li>
+<li>The answer is called optimal only if <code>optimality_proven</code> is <code>True</code>.</li>
+<li>Any credits used were authorized, and the job IDs are in the report.</li>
+<li>No API key appears in the output.</li>
+</ul></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="platform-client.html"><span>Previous</span><strong>Platform client</strong></a><a class="pager-card next" href="public-api.html"><span>Next</span><strong>Public Python API</strong></a></div></footer></main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#rules">Rules</a><a class="toc-level-2" href="#set-up">Set up</a><a class="toc-level-2" href="#procedure">Procedure</a><a class="toc-level-3" href="#1-state-the-problem">1. State the problem</a><a class="toc-level-3" href="#2-choose-a-template-or-build-a-model">2. Choose a template or build a model</a><a class="toc-level-3" href="#3-inspect-the-model">3. Inspect the model</a><a class="toc-level-3" href="#4-choose-where-to-run">4. Choose where to run</a><a class="toc-level-3" href="#5-solve-and-check">5. Solve and check</a><a class="toc-level-3" href="#6-return-the-answer">6. Return the answer</a><a class="toc-level-2" href="#run-a-platform-job-without-waiting">Run a platform job without waiting</a><a class="toc-level-2" href="#pass-models-between-processes">Pass models between processes</a><a class="toc-level-2" href="#failure-handling">Failure handling</a><a class="toc-level-2" href="#where-to-look">Where to look</a><a class="toc-level-2" href="#before-returning-a-result">Before returning a result</a></div></aside>
 </div>
 <div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>
 <script src="assets/search-index.js"></script>

@@ -90,7 +90,7 @@ mirrored_coefficients = (
 
 `stored_format == "symmetric"` and `mirrored_coefficients == (-2.0, -2.0)`: the direct upper coefficient is split evenly across the symmetric matrix.
 
-The model validates the upper triangle and immediately stores the platform form. Lower-triangle keys are invalid in upper input. If halving a nonzero coefficient underflows to zero, construction raises rather than losing the interaction.
+The model validates the upper triangle and converts it to the symmetric form during construction. Lower-triangle keys are invalid in upper input. If any off-diagonal coefficient has no exact binary64 half, the problem keeps `matrix_format="upper"` and its original coefficients.
 
 ## `QUBOProblem` fields
 
@@ -98,7 +98,7 @@ The model validates the upper triangle and immediately stores the platform form.
 | --- | --- | --- |
 | `num_variables` | required | Strict nonnegative integer; zero represents a constant problem locally. |
 | `qubo_dict` | required | Finite `(int, int)` coefficient dictionary; indices lie in `[0, num_variables)`. |
-| `matrix_format` | `"symmetric"` | `"symmetric"` or `"upper"` at input; normalized to symmetric storage. |
+| `matrix_format` | `"symmetric"` | `"symmetric"` or `"upper"` at input. Upper input remains upper if a symmetric half-coefficient would round. |
 | `max_evaluations` | `10000` | Strict positive integer sent to the platform. |
 | `problem_type` | `"QUBO"` | Fixed QUBO marker. |
 | `offset` | `0.0` | Finite source-objective constant retained by the SDK; not sent as a matrix term. |
@@ -166,6 +166,18 @@ available = solver.health()
 
 `health() -> bool` delegates to `Client.health()`. It performs an authenticated account request with a five-second timeout, creates no problem or job, and returns `False` on request or API failure.
 
+## Hardware and tier
+
+Pass `hardware` (`"auto"`, `"cpu"`, or `"gpu"`) or `tier` (`"auto"` or a tier name such as `"T1"`) to restrict where the platform runs the job, on the solver as a default or on one `solve()` or `submit()` call, where the call's value takes precedence. Omitted, the platform routes the job itself.
+
+```python
+solver = QUBOSolver(client=client, hardware="gpu")
+result = solver.solve(problem, tier="T2")
+print(result.hardware, result.tier, result.hardware_label, result.allocation, result.credits_used)
+```
+
+The platform decides whether the account's plan includes the hardware or tier and whether the problem fits the tier's capacity, and raises its rejection as `APIError`; the SDK never retries on another tier. Results, status objects, and submission responses report the `hardware`, `tier`, `hardware_label`, and `allocation` the platform recorded; results and completed status objects also report `credits_used`. See [platform hardware and tier](local-solving.md#platform-hardware-and-tier).
+
 ## Blocking solve
 
 Blocking solves read the current job state, then wait through Server-Sent Events (SSE) by default. If the stream cannot complete monitoring, the waiter falls back to polling; `poll_interval` controls that fallback interval in seconds.
@@ -228,7 +240,7 @@ result = solver.get_result(submission.job_id, timeout=60)
 solution = solver.get_solution(result=result)
 ```
 
-`get_result()` raises `RuntimeError` unless the job is completed. `get_solution(job_id=...)` retrieves the result first; passing an existing result avoids another request.
+`get_result()` requires a completed job: a pending or running job raises `RuntimeError`, and a failed or cancelled one raises `JobFailedError` or `JobCancelledError`. `get_solution(job_id=...)` retrieves the result first; passing an existing result avoids another request.
 
 ## Result interpretation
 
@@ -259,9 +271,9 @@ result_summary = {
 
 `result.info()` reports the provider, method, termination, source feasibility, optimality proof, guarantee, transformation, and known settings and is backed by the serializable `solve_info` field. For a source-feasible candidate, local `exhaustive-enumeration` reports `termination="optimal"` and `guarantee="global_optimum"`; simulated annealing and platform execution report `"completed"` and `"best_found"`. A decoded candidate that violates its source model has no usable-solution guarantee. `get_status()` separately returns asynchronous job lifecycle state and embeds the result only after completion.
 
-When source metadata is available, the SDK also checks the returned bitstring against the reported matrix energy. This comparison excludes the source offset and reverses the matrix sign for MAX, matching the minimizing service coordinates.
+When source metadata is available, the SDK also checks the returned bitstring against the reported matrix energy. This comparison excludes the source offset and reverses the matrix sign for MAX, because the platform minimizes.
 
-Metadata is cached only in the `QUBOSolver` instance that submitted the job. For retrieval in another process, reconstruct/pass the original problem:
+Metadata is cached only in the `QUBOSolver` instance that submitted the job. For retrieval in another process, pass the original problem:
 
 ```python
 result = solver.get_result(
@@ -269,6 +281,8 @@ result = solver.get_result(
     problem=problem,
 )
 ```
+
+The SDK compares the supplied coefficients and variable count with the problem registered for the job. A difference raises `ValueError`, and a registered problem that is unavailable raises `APIError`.
 
 Without `problem`, the SDK cannot recover an offset, source sense, or variable names absent from the platform response. `objective` then contains the reported minimizing matrix value; `info().source_objective` and `info().transformed` remain `None`. Supply the original problem when retrieving source coordinates.
 
@@ -292,7 +306,7 @@ Problem names are labels and need not be unique. If omitted, the SDK generates a
 SDK QUBO problem - <UTC timestamp>
 ```
 
-Per-call experiment ID/name overrides the solver/client fallback. Names are matched exactly within the authenticated organization and cached after resolution.
+Per-call experiment ID/name overrides the solver/client fallback. Names are matched exactly within the authenticated organization and cached after resolution. A named experiment must already exist; create one with [`Client.create_experiment()`](api-solvers.md#method-create_experiment).
 
 ## Submission failures
 

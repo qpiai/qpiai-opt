@@ -2,9 +2,9 @@
 
 <!-- cspell:ignore bibtex -->
 
-QpiAI Opt is a Python SDK for mathematical optimization, with algebraic modelling, local solvers, QpiAI Platform execution, and standard model interchange. Its native higher-order HUBO solver evaluates higher-order interactions directly, preserving the polynomial's original energy landscape without quadratization or reduction-induced approximations. Gate-based optimization is available with access to QpiAI simulators and QPUs.
+QpiAI Opt is a Python SDK for mathematical optimization, with algebraic modelling, template problems, local solvers, QpiAI Platform execution, and standard model interchange. Its native higher-order HUBO solver evaluates higher-order interactions directly, preserving the polynomial's original energy landscape without quadratization or reduction-induced approximations. Gate-based optimization is available with access to QpiAI simulators and QPUs.
 
-The modelling SDK is open source under Apache-2.0; the local solver runtime is distributed as a native binary. Python 3.10–3.14 is supported on Linux, macOS, and Windows.
+The modelling SDK is open source under Apache-2.0; the local solver runtime is distributed as a native binary. Python 3.11–3.14 is supported on Linux, macOS, and Windows.
 
 Docs: [QpiAI Opt SDK Documentation](https://opt-docs.qpiai.tech/).
 
@@ -24,7 +24,7 @@ python -m pip install "qpiai-opt[ommx]"
 python -m pip install "qpiai-opt[all]"
 ```
 
-`quantum` installs `qpiai-quantum==0.3.0`, `ommx` adds OMMX interchange, and `all` installs both. See [gate-based optimization](docs/quantum-optimization.md) and [OMMX interchange](docs/interoperability.md#ommx-bridge) for requirements and usage.
+`quantum` installs `qpiai-quantum==0.8.0`, `ommx` adds OMMX interchange, and `all` installs both. See [gate-based optimization](docs/quantum-optimization.md) and [OMMX interchange](docs/interoperability.md#ommx-bridge) for requirements and usage.
 
 Read the [user manual](docs/index.md) in order for installation, modelling, solving, interoperability, automation, and complete API reference.
 
@@ -58,19 +58,35 @@ print(result.objective)  # source objective, including MAX sense
 
 Numeric inputs use IEEE-754 binary64 semantics. Ordinary decimal-to-binary rounding is expected; the SDK does not provide arbitrary-precision decimal arithmetic. Keep values within the finite binary64 range and scale a model whose coefficients or bounds are extremely large or small. An integer larger than `2**53` may not retain every digit when converted to binary64, so use smaller or scaled values where exact integer meaning matters. `Decimal` values are not accepted as numeric inputs; use a supported Python or NumPy real value instead. The detailed numeric rules are in the [canonical IR reference](docs/model-ir.md#numeric-representation).
 
+## Solve a template problem
+
+`qpiai_opt.opt_templates` contains 57 [problem templates](docs/templates.md) for routing, scheduling, assignment, packing, network design, and industrial applications. A template takes the data of the problem and returns the answer in the same terms:
+
+```python
+from qpiai_opt.opt_templates import Knapsack
+
+problem = Knapsack(values=[60, 100, 120], weights=[10, 20, 30], capacity=50)
+solution = problem.solve(client=client)
+
+print(solution.feasible)  # True
+print(solution.quantities)  # [0, 1, 1]
+print(solution.objective)  # 220.0
+```
+
 ## Execution scope
 
-Registration, API-key issuance, and local solving are free. Local solving through an Opt `Client` verifies the supplied Opt key online before computation; disconnected or unverifiable authentication stops execution. No optimization model is sent to the authentication endpoint. Gate-based optimization on local simulators and QpiAI simulators and QPUs requires an active `QpiAIQuantumAuth.login(QCLOUD_API_KEY)` and fresh QCloud verification. Obtain a free QCloud API key at [QpiAI QCloud](https://qcloud.qpiai.tech/). Modelling, validation, inspection, conversion, and result evaluation remain credential-free.
+Registration, API-key issuance, and local solving are free. Local solving through an Opt `Client` verifies the supplied Opt key online before computation; disconnected or unverifiable authentication stops execution. No optimization model is sent to the authentication endpoint. Gate-based optimization on QpiAI QPUs uses the Opt key. On the local simulator and QCloud simulators it requires a free QCloud API key from [QpiAI QCloud](https://qcloud.qpiai.tech/), passed to `QpiAIQuantumAuth.login(api_key=...)`. Modelling, validation, inspection, conversion, and result evaluation remain credential-free.
 
-| Call | Credentials | Can create paid work | Behavior |
+| Call | Credentials | Can create paid work | Behaviour |
 |---|---:|---:|---|
 | `solve(problem, client=client)` | Opt API key | no | authenticated QpiAI Opt local solving |
 | `solve(problem, mode="local", client=client)` | Opt API key | no | authenticated QpiAI Opt local solving |
 | `solve(problem, mode="auto", client=client)` | Opt API key | no | local only unless explicitly enabled |
 | `solve(..., mode="auto", allow_platform=True, client=client)` | Opt API key | yes | platform fallback only after a local limit |
-| `solve(..., mode="platform", client=client)` | Opt API key | yes | platform directly |
+| `solve(..., mode="platform", client=client)` | Opt API key | yes | platform directly; `hardware="cpu"`/`"gpu"` or `tier=` restrict where it runs |
 | `solve(..., mode="local", algorithm=QAOA(...))` | QCloud API key | no | authenticated QpiAI local quantum simulator |
-| `solve(..., mode="platform", algorithm=QAOA(...))` | QCloud API key | yes | QCloud circuit execution |
+| `solve(..., mode="platform", client=client, hardware="qpu", algorithm=QAOA(...), execution=QuantumRun(device_name=...))` | Opt API key | yes | QpiAI Opt QPU jobs on the named device |
+| `solve(..., mode="platform", algorithm=QAOA(...), execution=QuantumRun(device_name=...))` | QCloud API key | yes | QCloud simulator execution |
 | `submit(problem, client=client)` | Opt API key | yes | exactly one nonblocking submission attempt |
 
 Selecting platform execution with an authenticated `Client` authorizes the submission and any associated credit use.
@@ -92,11 +108,12 @@ The algebraic modeller supports:
 - multidimensional `IndexedVariables` and bound/coefficient/RHS parameters;
 - convex continuous QP with a documented Hessian convention;
 - exact SOS2 piecewise-linear relationships and inspectable transformations;
-- QAOA, VQE, SamplingVQE, RecursiveQAOA, and ADAPT-QAOA execution through `qpiai-quantum` circuits, simulation, and QpiAI simulators and QPUs access;
+- QAOA, VQE, SamplingVQE, RecursiveQAOA, and ADAPT-QAOA execution through `qpiai-quantum` circuits on the local simulator, QCloud simulators, and QpiAI Opt QPUs, with best-found or most-likely sample selection;
 - optional OMMX import/export for supported model structures.
 
 Reference guides:
 
+- [Problem templates](docs/templates.md)
 - [MILP modeller](docs/milp-modeller.md)
 - [Continuous QP modeller](docs/qp-modeller.md)
 - [QUBO modeller](docs/qubo-modeller.md)
@@ -127,7 +144,7 @@ print(result.model_dump(mode="json"))
 
 The default endpoint is `https://opt-server.qpiai.tech/api`. Platform mode creates a problem and job and can consume credits. For nonblocking control use the automation `submit()`, `status()`, `result()`, and `cancel()` operations, or a solver instance's nonblocking methods.
 
-The [platform client reference](docs/platform-client.md) covers account, organization, membership, workspace, project, experiment, problem, job, credit usage and allocations, compute-resource, storage, SSE, and retry behavior. Solver-specific request and response fields are in:
+The [platform client reference](docs/platform-client.md) covers account, organization, membership, workspace, project, experiment, problem, job, credit usage and allocations, compute-resource, storage, SSE, and retry behaviour. Solver-specific request and response fields are in:
 
 - [QUBO solver](docs/qubo-solver.md)
 - [HUBO solver](docs/hubo-solver.md)
@@ -185,16 +202,16 @@ We follow Semantic Versioning (SemVer).
 
 When QpiAI Opt materially supports published work, cite the exact version. Repository hosts can read the structured [CITATION.cff](CITATION.cff) metadata. Plain-text citation:
 
-> QpiAI. *QpiAI Opt SDK*, version 0.0.9, 2026.
+> QpiAI. *QpiAI Opt SDK*, version 1.1.0, 2026.
 > https://github.com/qpiai/qpiai-opt
 
 BibTeX:
 
 ```bibtex
-@software{qpiai_opt_0_0_9,
+@software{qpiai_opt_1_1_0,
   author  = {{QpiAI}},
   title   = {QpiAI Opt SDK},
-  version = {0.0.9},
+  version = {1.1.0},
   year    = {2026},
   url     = {https://github.com/qpiai/qpiai-opt}
 }

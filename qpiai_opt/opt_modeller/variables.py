@@ -15,6 +15,9 @@ _MAX_EXACT_INTEGER = (1 << 53) - 1
 
 
 def _is_real(value):
+    kind = type(value)
+    if kind is float or kind is int:
+        return True
     return isinstance(value, numbers.Real) and not isinstance(value, (bool, np.bool_))
 
 
@@ -113,20 +116,15 @@ class Variable(metaclass=_VariableType):
     def index(self):
         """Return the expression identity index, if assigned."""
 
-        return self._index
+        return id(self) if self._index is not None else None
 
     def _to_expression(self):
         from .expressions import Expression, Term
 
         term = Term(1.0, [self])
         if self.index is None:
-            return Expression(terms=[term])
-        return Expression._from_vectorized(
-            np.array([1.0], dtype=np.float64),
-            np.array([[self.index, -1]], dtype=np.int64),
-            terms=[term],
-            variables={self.index: self},
-        )
+            return Expression._from_term(term)
+        return Expression._from_binary_product(term, 1.0, self.index, -1, {self.index: self})
 
     def __pow__(self, power):
         from .expressions import _MAX_TERM_FACTORS, Expression, Term
@@ -182,21 +180,15 @@ class Variable(metaclass=_VariableType):
         if _is_real(other):
             term = Term(other, [self])
             if self.index is None:
-                return Expression(terms=[term])
-            return Expression._from_vectorized(
-                np.array([float(other)], dtype=np.float64),
-                np.array([[self.index, -1]], dtype=np.int64),
-                terms=[term],
-                variables={self.index: self},
+                return Expression._from_term(term)
+            return Expression._from_binary_product(
+                term, term.coefficient, self.index, -1, {self.index: self}
             )
         if isinstance(other, Variable):
             term = Term(1.0, [self, other])
             if self.index is not None and other.index is not None:
-                return Expression._from_vectorized(
-                    np.array([1.0], dtype=np.float64),
-                    np.array([[self.index, other.index]], dtype=np.int64),
-                    terms=[term],
-                    variables={self.index: self, other.index: other},
+                return Expression._from_binary_product(
+                    term, 1.0, self.index, other.index, {self.index: self, other.index: other}
                 )
             return Expression(terms=[term])
         return NotImplemented

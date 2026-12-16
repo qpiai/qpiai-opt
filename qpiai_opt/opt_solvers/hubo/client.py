@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
-from typing import Dict, Optional, Union
+from collections.abc import Mapping
+from itertools import islice
+from typing import Dict, Iterator, Optional, Union
 
 import requests
 
 from ..._numeric import _objective_values_agree, finite_fsum, is_finite_real
 from ..client import Client
 from ..exceptions import APIError, _add_exception_note
-from ..platform_models import JobStatus
-from ..result_base import _attach_solve_info, _normalize_runtime_payload
+from ..platform_models import JobStatus, Problem
+from ..result_base import (
+    _attach_solve_info,
+    _normalize_runtime_payload,
+    _platform_execution,
+    _submission_execution,
+)
 from .models import (
     SOLVER_CONFIG_PARAMS,
     HUBOProblem,
@@ -40,7 +48,10 @@ class HUBOSolver:
         experiment_id: Optional[str] = None,
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
     ) -> None:
+        Client._routing_fields(hardware, tier)
         if api_key is not None:
             api_key = Client.validate_identifier(api_key, "api_key")
         if experiment_id is not None:
@@ -72,10 +83,10 @@ class HUBOSolver:
         self.experiment_id = experiment_id
         self.experiment_name = experiment_name
         self.compute_resource_id = compute_resource_id
+        self.hardware = hardware
+        self.tier = tier
         self._label_maps_by_job = {}
-        self._label_maps_by_problem = {}
         self._problems_by_job = {}
-        self._problems_by_problem = {}
 
     @classmethod
     def _serialize_label(cls, label) -> str:
@@ -87,12 +98,6 @@ class HUBOSolver:
             return label
         encoded = label.encode("utf-8").hex()
         return f"{cls._ENCODED_LABEL_PREFIX}s_{encoded}"
-
-    @classmethod
-    def _serialize_polynomial_key(cls, key) -> str:
-        if key == ():
-            return "()"
-        return ",".join(cls._serialize_label(label) for label in key)
 
     @classmethod
     def _label_map(cls, problem: HUBOProblem) -> dict:
@@ -108,21 +113,24 @@ class HUBOSolver:
             )
         }
 
-    def _build_payload(
+    def _create_problem(
         self,
-        problem: Union[HUBOProblem, Dict],
+        problem: HUBOProblem,
+        name: str,
         *,
-        _validated: bool = False,
+        timeout: float,
         **solver_params,
-    ) -> dict:
-        validated = problem if _validated else _validated_hubo_problem(problem)
-        labels = {label for term in validated.polynomial_dict for label in term}
-        if not labels or len(labels) != validated.num_variables:
+    ) -> tuple[Problem, dict[str, str]]:
+        """Create the platform problem without buffering the entire serialized polynomial."""
+
+        labels = {label for term in problem.polynomial_dict for label in term}
+        if not labels or len(labels) != problem.num_variables:
             raise ValueError(
                 "Platform HUBO requires at least one active variable and cannot retain isolated variables; solve this problem locally"
             )
-        payload = validated.model_dump(exclude_none=True)
-        payload.pop("variable_names", None)
+        payload = problem.model_dump(
+            exclude_none=True, exclude={"polynomial_dict", "variable_names", "problem_type"}
+        )
         solver_config = dict(payload.get("solver_config") or {})
         unset = object()
         explicit_config = solver_params.pop("solver_config", unset)
@@ -136,13 +144,37 @@ class HUBOSolver:
         solver_config.update(solver_params)
         if solver_config:
             payload["solver_config"] = validate_solver_config_values(solver_config)
-        if payload.get("polynomial_dict"):
-            payload["polynomial_dict"] = {
-                self._serialize_polynomial_key(key): value
-                for key, value in payload["polynomial_dict"].items()
-            }
-        payload.pop("problem_type", None)
-        return payload
+        payload.update(name=Client.validate_identifier(name, "problem name"), method="HUBO")
+        header = (json.dumps(payload, allow_nan=False)[:-1] + ', "polynomial_dict": {').encode()
+        label_map = {
+            self._serialize_label(label): label
+            for label in (problem.variable_names or sorted(labels, key=_label_sort_key))
+        }
+        wire_labels = {label: encoded for encoded, label in label_map.items()}
+
+        def body() -> Iterator[bytes]:
+            yield header
+            entries = iter(problem.polynomial_dict.items())
+            separator = ""
+            while batch := {
+                (",".join(wire_labels[label] for label in term) if term else "()"): coefficient
+                for term, coefficient in islice(entries, 16_384)
+            }:
+                yield (separator + json.dumps(batch, allow_nan=False)[1:-1]).encode()
+                separator = ", "
+            yield b"}}"
+
+        created = Problem.model_validate(
+            self.client._request_object(
+                "POST",
+                "/problems/create",
+                data=body(),
+                headers={"Content-Type": "application/json"},
+                timeout=timeout,
+            )
+        )
+        problem.solver_config = dict(payload.get("solver_config") or {})
+        return created, label_map
 
     def _cleanup_rejected_problem(self, problem_id: str, error: APIError, timeout: float) -> None:
         if error.status_code is None or not 400 <= error.status_code < 500:
@@ -175,6 +207,8 @@ class HUBOSolver:
         experiment_id: Optional[str] = None,
         experiment_name: Optional[str] = None,
         compute_resource_id: Optional[str] = None,
+        hardware: Optional[str] = None,
+        tier: Optional[str] = None,
         **solver_params,
     ) -> JobSubmissionResponse:
         """Create one HUBO problem and submit one platform job."""
@@ -185,6 +219,9 @@ class HUBOSolver:
             experiment_name = self.experiment_name
         if compute_resource_id is None:
             compute_resource_id = self.compute_resource_id
+        hardware = self.hardware if hardware is None else hardware
+        tier = self.tier if tier is None else tier
+        Client._routing_fields(hardware, tier)
         if name is not None:
             name = Client.validate_identifier(name, "name")
         if experiment_id is not None:
@@ -197,15 +234,12 @@ class HUBOSolver:
                 "compute_resource_id",
             )
         validated = _validated_hubo_problem(problem)
-        payload = self._build_payload(validated, _validated=True, **solver_params)
-        validated.solver_config = dict(payload.get("solver_config") or {})
-        payload.update(
-            {
-                "name": name if name is not None else Client.default_problem_name("HUBO"),
-                "method": "HUBO",
-            }
+        created, label_map = self._create_problem(
+            validated,
+            name if name is not None else Client.default_problem_name("HUBO"),
+            timeout=timeout,
+            **solver_params,
         )
-        created = self.client.create_problem(payload, timeout=timeout)
         try:
             submission = self.client.submit_job(
                 created.id,
@@ -214,6 +248,8 @@ class HUBOSolver:
                 compute_resource_id=compute_resource_id,
                 method="HUBO",
                 timeout=timeout,
+                hardware=hardware,
+                tier=tier,
             )
         except APIError as exc:
             self._cleanup_rejected_problem(created.id, exc, timeout)
@@ -225,15 +261,13 @@ class HUBOSolver:
                 "before retrying",
             )
             raise
-        label_map = self._label_map(validated)
-        self._label_maps_by_problem[created.id] = label_map
         self._label_maps_by_job[submission.job.id] = label_map
-        self._problems_by_problem[created.id] = validated
         self._problems_by_job[submission.job.id] = validated
         return JobSubmissionResponse(
             job_id=submission.job.id,
             status=submission.job.normalized_status.value,
             message=submission.message,
+            **_submission_execution(submission.job),
             problem_id=created.id,
         )
 
@@ -260,20 +294,22 @@ class HUBOSolver:
             timeout=request_timeout,
             **solver_params,
         )
-        job = self.client.wait_for_job(
-            submission.job_id,
-            timeout=timeout,
-            poll_interval=poll_interval,
-            use_sse=queue,
-        )
-        result = self._parse_result(job, timeout=request_timeout)
-        return result
+        try:
+            job = self.client.wait_for_job(
+                submission.job_id, timeout=timeout, poll_interval=poll_interval, use_sse=queue
+            )
+            Client._validate_classical_job(job, "HUBO")
+            return self._parse_result(job, timeout=request_timeout)
+        except Exception as exc:
+            _add_exception_note(exc, f"HUBO job {submission.job_id}; problem {submission.problem_id}")
+            raise
 
     def get_status(self, job_id: str, timeout: float = 60.0) -> JobStatusResponse:
         """Return lifecycle state and a result when the HUBO job is complete."""
 
         timeout = Client.validate_timeout(timeout, "timeout")
         job = self.client.get_job(job_id, timeout=timeout)
+        Client._validate_classical_job(job, "HUBO")
         result = (
             self._parse_result(job, timeout=timeout)
             if job.normalized_status == JobStatus.COMPLETED
@@ -290,6 +326,7 @@ class HUBOSolver:
             else None,
             compute_time_s=(result.compute_time_s if result is not None else job.compute_time_s),
             solver_time_s=(result.solver_time_s if result is not None else job.solver_time_s),
+            **_platform_execution(job),
         )
 
     def get_result(
@@ -302,9 +339,7 @@ class HUBOSolver:
         """Return a completed HUBO result and decode labels when supplied."""
 
         timeout = Client.validate_timeout(timeout, "timeout")
-        job = self.client.get_job(job_id, timeout=timeout)
-        if job.normalized_status != JobStatus.COMPLETED:
-            raise RuntimeError(f"HUBO job {job_id} is {job.normalized_status.value}, not completed")
+        job = Client._completed_job(self.client.get_job(job_id, timeout=timeout), "HUBO")
         validated = None
         if problem is not None:
             validated = _validated_hubo_problem(problem)
@@ -317,10 +352,38 @@ class HUBOSolver:
         problem: Optional[HUBOProblem] = None,
         timeout: Optional[float] = None,
     ) -> SolveResult:
+        submitted_problem = self._problems_by_job.get(job.id)
+        if problem is not None:
+            if submitted_problem is not None:
+                agrees = (
+                    problem.num_variables == submitted_problem.num_variables
+                    and problem.sense == submitted_problem.sense
+                    and problem.polynomial_dict == submitted_problem.polynomial_dict
+                )
+            else:
+                record = self.client._get_recovery_problem(job, timeout=timeout)
+                terms = getattr(record, "polynomial_dict", None)
+                if not isinstance(terms, Mapping):
+                    raise APIError(f"The registered HUBO coefficients for job {job.id} are unavailable for verification")
+                labels = {original: encoded for encoded, original in self._label_map(problem).items()}
+                agrees = (
+                    getattr(record, "num_variables", None) == problem.num_variables
+                    and getattr(record, "sense", None) == problem.sense
+                    and getattr(record, "vartype", "BINARY") == problem.vartype
+                    and sum(value != 0 for value in terms.values()) == len(problem.polynomial_dict)
+                )
+                for term, value in problem.polynomial_dict.items():
+                    wire_key = ",".join(labels[label] for label in term) if term else "()"
+                    coefficient = terms.get(wire_key)
+                    if not is_finite_real(coefficient) or coefficient != value:
+                        agrees = False
+                        break
+            if not agrees:
+                raise ValueError(f"Supplied HUBO coefficients, sense or variable count differ from the registered problem for job {job.id}")
         payload = self.client.extract_result(job, timeout=timeout)
         if not isinstance(payload, dict):
             raise RuntimeError(f"HUBO job {job.id} returned an invalid result")
-        payload = _normalize_runtime_payload(payload, fallback_s=job.compute_time_s)
+        payload = _normalize_runtime_payload(payload, fallback_s=job.compute_time_s, legacy_annealing=True)
         if payload.get("compute_time_s") is None and job.compute_time_s is not None:
             payload["compute_time_s"] = job.compute_time_s
         if payload.get("solver_time_s") is None and job.solver_time_s is not None:
@@ -331,10 +394,6 @@ class HUBOSolver:
             self._label_map(problem)
             if problem is not None
             else self._label_maps_by_job.get(job.id)
-            or self._label_maps_by_problem.get(job.problem_id)
-        )
-        submitted_problem = self._problems_by_job.get(job.id) or self._problems_by_problem.get(
-            job.problem_id
         )
         validated_problem = problem if problem is not None else submitted_problem
         raw_solution = payload.get("solution")
@@ -398,6 +457,7 @@ class HUBOSolver:
             assignment = source_model.decode_hubo_sample(payload["variable_assignment"])
             payload["variable_assignment"] = assignment
             payload["objective"] = float(source_model.evaluate_objective(assignment))
+        payload.update(_platform_execution(job))
         solve_result = SolveResult.model_validate(payload)
         settings_problem = submitted_problem if submitted_problem is not None else validated_problem
         source_feasible = (

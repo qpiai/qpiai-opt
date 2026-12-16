@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from .._numeric import finite_fsum, fsum_by_key, is_finite_real
+import math
+
+from .._numeric import finite_fsum, is_finite_real
 from .constraints import Equal, GreaterEqual, LessEqual
 from .expressions import Expression, Term
 from .model import Model
@@ -63,22 +65,25 @@ def to_ommx(model: Model):
         )
 
     def polynomial(expression):
-        contributions = [
-            (
-                tuple(sorted(ids[id(variable)] for variable in term.variables)),
-                float(term.coefficient),
-            )
-            for term in expression.terms
-        ]
-        if expression.constant:
-            contributions.append(((), float(expression.constant)))
-        try:
-            terms = fsum_by_key(contributions)
-        except OverflowError as exc:
-            raise ModelValidationError(
-                "OMMX polynomial coefficient aggregation overflowed"
-            ) from exc
-        return polynomial_type(terms={key: value for key, value in terms.items() if value != 0.0})
+        groups = {(): list(expression._constant_contributions)}
+        for term in expression.terms:
+            key = tuple(sorted(ids[id(variable)] for variable in term.variables))
+            groups.setdefault(key, []).extend(term._coefficient_contributions)
+        terms = {}
+        for key, contributions in groups.items():
+            try:
+                value = finite_fsum(contributions)
+                if len(contributions) > 1:
+                    smallest = min((abs(part) for part in contributions if part), default=math.inf)
+                    if smallest <= math.ulp(value) and abs(finite_fsum([*contributions, -value])) >= smallest:
+                        raise ModelValidationError(
+                            "An OMMX coefficient would lose a source contribution in binary64. Use canonical IR."
+                        )
+            except OverflowError as exc:
+                raise ModelValidationError("OMMX polynomial coefficient aggregation overflowed") from exc
+            if value:
+                terms[key] = value
+        return polynomial_type(terms=terms)
 
     constraints = []
     for index, item in enumerate(model.constraints):

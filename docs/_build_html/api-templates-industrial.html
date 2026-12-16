@@ -1,0 +1,3293 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="description" content="Industrial template API reference">
+<title>Industrial template API reference | QpiAI Opt</title>
+<link rel="icon" href="assets/icon1.ico" sizes="any">
+<link rel="stylesheet" href="assets/site.css">
+<link rel="alternate" type="text/markdown" href="markdown/docs/api-templates-industrial.md">
+<link rel="describedby" href="llms.txt" type="text/plain">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('qpiai-docs-theme')||'light'}catch(e){}</script>
+<script>window.MathJax={tex:{inlineMath:[['\\(','\\)']],displayMath:[['\\[','\\]']]},options:{ignoreHtmlClass:'tex2jax_ignore',processHtmlClass:'arithmatex'}};</script>
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@4/tex-chtml.js"></script>
+</head>
+<body data-page="api-templates-industrial">
+<a class="skip-link" href="#content">Skip to content</a>
+<header class="topbar">
+<button class="icon-button mobile-only" id="nav-toggle" aria-expanded="false" aria-label="Open navigation">☰</button>
+<a class="brand" href="index.html" aria-label="QpiAI Opt documentation home"><img class="brand-logo" src="assets/qpiai-opt.svg" alt="QpiAI Opt"></a>
+<nav class="top-links" aria-label="Primary"><a href="getting-started.html">Getting started</a><a href="public-api.html">API</a><a href="contributing.html">Contributing</a></nav>
+<div class="top-actions"><button class="search-trigger" id="search-trigger" type="button" aria-haspopup="dialog"><span>Search docs</span><kbd>Ctrl K</kbd></button><button class="icon-button" id="theme-toggle" type="button" aria-label="Toggle color theme">◐</button><a class="icon-button" href="https://github.com/qpiai/qpiai-opt" aria-label="QpiAI Opt source repository" rel="noreferrer">↗</a></div>
+</header>
+<div class="shell">
+<aside class="sidebar" id="sidebar" aria-label="Documentation navigation"><div class="sidebar-inner"><section class="nav-group"><h2>Overview</h2><a class="" href="index.html">QpiAI Opt SDK</a><a class="" href="manual.html">QpiAI Opt user manual</a></section><section class="nav-group"><h2>Getting started</h2><a class="" href="getting-started.html">Getting started</a></section><section class="nav-group"><h2>Modelling</h2><a class="" href="templates.html">Problem templates</a><a class="" href="modelling-workflows.html">Indexed variables, updates, and parameters</a><a class="" href="milp-modeller.html">MILP modeller</a><a class="" href="qp-modeller.html">Continuous quadratic programming</a><a class="" href="qubo-modeller.html">QUBO modeller</a><a class="" href="hubo-modeller.html">HUBO modeller</a><a class="" href="ising-modeller.html">Ising modeller</a><a class="" href="piecewise-linear.html">Piecewise-linear relationships</a><a class="" href="performance.html">Modeller limits and capacity</a></section><section class="nav-group"><h2>Solving</h2><a class="" href="local-solving.html">Local solving and automatic routing</a><a class="" href="qubo-solver.html">QUBO solver</a><a class="" href="hubo-solver.html">HUBO solver</a><a class="" href="milp-solver.html">MILP solver</a><a class="" href="quantum-optimization.html">Gate-based optimization</a></section><section class="nav-group"><h2>Interoperability</h2><a class="" href="model-ir.html">Canonical model IR</a><a class="" href="interoperability.html">External solver interoperability</a><a class="" href="transformations.html">Model inspection, transformations, and decoding</a></section><section class="nav-group"><h2>Platform</h2><a class="" href="platform-client.html">Platform client</a><a class="" href="automation.html">Automation and agent workflows</a></section><section class="nav-group"><h2>Reference</h2><a class="" href="public-api.html">Public Python API</a><a class="" href="api-quantum.html">Gate-based optimization API reference</a><a class="" href="exceptions.html">Exception reference</a><a class="" href="api-modeller.html">Modeller API reference</a><a class="" href="api-formats.html">Representation utility API</a><a class="" href="api-templates.html">Combinatorial template API reference</a><a class="active" href="api-templates-industrial.html">Industrial template API reference</a><a class="" href="api-solvers.html">Common solver API reference</a><a class="" href="api-qubo.html">QUBO solver API reference</a><a class="" href="api-hubo.html">HUBO solver API reference</a><a class="" href="api-milp.html">MILP solver API reference</a><a class="" href="package-metadata.html">Package metadata and system support</a></section><section class="nav-group"><h2>Project</h2><a class="" href="contributing.html">Contributing to QpiAI Opt</a><a class="" href="reporting-bugs.html">Reporting bugs and security issues</a><a class="" href="feature-requests.html">Feature requests</a><a class="" href="citation.html">Citation</a><a class="" href="license.html">Apache License 2.0</a></section></div></aside>
+<main class="main" id="content"><div class="breadcrumbs"><a href="index.html">Docs</a><span aria-hidden="true">&gt;</span><span>Reference</span><span aria-hidden="true">&gt;</span><span>Industrial template API reference</span></div><article class="doc-content"><h1 id="industrial-template-api-reference">Industrial template API reference</h1>
+<p>Classes for optimization problems in logistics, manufacturing, energy, electronic design, computing, communications, sensing, and materials, imported from <code>qpiai_opt.opt_templates</code>. All of them provide <a href="api-templates.html#common-interface"><code>to_model()</code>, <code>solve()</code>, <code>interpret()</code>, and <code>formulations</code></a>, return a <a href="api-templates.html#class-solution"><code>Solution</code></a>, and follow the shared <a href="api-templates.html#input-conventions">input conventions</a>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_solvers</span><span class="w"> </span><span class="kn">import</span> <span class="n">Client</span>
+
+<span class="n">client</span> <span class="o">=</span> <span class="n">Client</span><span class="p">(</span><span class="n">api_key</span><span class="o">=</span><span class="n">os</span><span class="o">.</span><span class="n">environ</span><span class="p">[</span><span class="s2">"QPIAI_OPT_API_KEY"</span><span class="p">])</span>
+</code></pre></div>
+<p>The examples below use this client and solve locally, which consumes no platform credits.</p>
+<p>Parameters described as a mapping of fields accept only the fields listed. An unknown field raises <code>ValueError</code>. Costs, times, distances, and quantities may use any units, provided they are consistent across the arguments of one problem.</p>
+<h2 id="evaluating-an-existing-plan">Evaluating an existing plan</h2>
+<p>Nine classes have a method <code>evaluate()</code> that scores a decision made elsewhere, such as the plan currently in operation. It performs no solve. The return value is the solution class of the template, with the objective of the plan and one entry in <code>violations</code> for each requirement it breaks. The optional <code>result</code> argument is stored in the <code>result</code> field of the solution. The class sections give the remaining arguments.</p>
+<h2 id="logistics-and-supply-chain">Logistics and supply chain</h2>
+<h3 id="class-cargoacceptanceoptimization">Class: <code>CargoAcceptanceOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">CargoAcceptanceOptimization(
+    revenues,
+    quantities,
+    capacities,
+    *,
+    legs=None,
+    mandatory=None,
+    incompatible=None,
+    allowed=None,
+)
+</code></pre></div>
+<p>Accept cargo bookings and allocate them to compartments to maximize revenue.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>revenues</code></td>
+<td>one value per booking</td>
+<td>Revenue earned when the booking is accepted.</td>
+</tr>
+<tr>
+<td><code>quantities</code></td>
+<td>one value per booking, or bookings × dimensions array</td>
+<td>Non-negative size of the booking in each capacity dimension, such as weight and volume.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>one value per compartment, or compartments × dimensions array</td>
+<td>Non-negative capacity of the compartment. With several dimensions, a one-dimensional array describes a single compartment.</td>
+</tr>
+<tr>
+<td><code>legs</code></td>
+<td>one collection per booking or <code>None</code></td>
+<td>Labels of the route legs on which the booking is on board, at least one. Capacities apply to each leg separately. <code>None</code> places all bookings on one leg.</td>
+</tr>
+<tr>
+<td><code>mandatory</code></td>
+<td>iterable of booking indices or <code>None</code></td>
+<td>Bookings that must be accepted. Each must fit an allowed compartment.</td>
+</tr>
+<tr>
+<td><code>incompatible</code></td>
+<td>iterable of index pairs or <code>None</code></td>
+<td>Bookings that may not share a compartment on a common leg.</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>bookings × compartments array of 0/1 or <code>bool</code>, or <code>None</code></td>
+<td>Compartments each booking may use. <code>None</code> allows all.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>CargoSolution</code>, whose <code>accepted: dict[int, int]</code> maps each accepted booking to its compartment.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">CargoAcceptanceOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">CargoAcceptanceOptimization</span><span class="p">(</span>
+    <span class="n">revenues</span><span class="o">=</span><span class="p">[</span><span class="mi">900</span><span class="p">,</span> <span class="mi">700</span><span class="p">,</span> <span class="mi">600</span><span class="p">,</span> <span class="mi">400</span><span class="p">],</span>
+    <span class="n">quantities</span><span class="o">=</span><span class="p">[[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">10</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="p">[</span><span class="mi">3</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">]],</span>  <span class="c1"># tonnes, cubic metres</span>
+    <span class="n">capacities</span><span class="o">=</span><span class="p">[[</span><span class="mi">7</span><span class="p">,</span> <span class="mi">14</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">9</span><span class="p">]],</span>  <span class="c1"># forward hold, aft hold</span>
+    <span class="n">incompatible</span><span class="o">=</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">)],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">accepted</span><span class="p">))</span>  <span class="c1"># [1, 2, 3]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 1700.0</span>
+</code></pre></div>
+<h3 id="class-fleetdistributionoptimization">Class: <code>FleetDistributionOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">FleetDistributionOptimization(distances, orders, fleet, *, travel_times=None, unserved_cost=None)
+</code></pre></div>
+<p>Deliver orders from depots with a fleet of mixed vehicle types at minimum cost.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>distances</code></td>
+<td>locations × locations array</td>
+<td>Non-negative distance from the row location to the column location. <code>inf</code> means there is no road.</td>
+</tr>
+<tr>
+<td><code>orders</code></td>
+<td>mapping</td>
+<td>Location index to the order quantity or to a mapping of order fields. A depot cannot have an order.</td>
+</tr>
+<tr>
+<td><code>fleet</code></td>
+<td>mapping</td>
+<td>Vehicle type to a mapping of vehicle fields. At least one type is required.</td>
+</tr>
+<tr>
+<td><code>travel_times</code></td>
+<td>locations × locations array or <code>None</code></td>
+<td>Non-negative driving time, finite wherever there is a road. <code>None</code> uses <code>distances</code>.</td>
+</tr>
+<tr>
+<td><code>unserved_cost</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative cost of leaving an order unserved. <code>None</code> requires every order to be delivered, except those that set their own <code>unserved_cost</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Order fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quantity</code></td>
+<td>0</td>
+<td>Non-negative amount, or a mapping from capacity dimension to amount.</td>
+</tr>
+<tr>
+<td><code>time_window</code></td>
+<td>none</td>
+<td><code>(earliest, latest)</code> start of service. The earliest time must be finite.</td>
+</tr>
+<tr>
+<td><code>service_time</code></td>
+<td>0</td>
+<td>Duration of service.</td>
+</tr>
+<tr>
+<td><code>vehicle_types</code></td>
+<td>all</td>
+<td>Vehicle types that may serve the order.</td>
+</tr>
+<tr>
+<td><code>unserved_cost</code></td>
+<td>argument <code>unserved_cost</code></td>
+<td>Cost of leaving this order unserved.</td>
+</tr>
+</tbody>
+</table>
+<p>Vehicle fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>count</code></td>
+<td>1</td>
+<td>Number of vehicles of the type.</td>
+</tr>
+<tr>
+<td><code>capacity</code></td>
+<td>unlimited</td>
+<td>Load limit, or a mapping from dimension to limit. Dimensions not listed are unlimited.</td>
+</tr>
+<tr>
+<td><code>fixed_cost</code></td>
+<td>0</td>
+<td>Cost of each vehicle used.</td>
+</tr>
+<tr>
+<td><code>cost_per_distance</code></td>
+<td>1</td>
+<td>Cost of one unit of distance.</td>
+</tr>
+<tr>
+<td><code>cost_per_time</code></td>
+<td>0</td>
+<td>Cost of one unit of time between departure and return.</td>
+</tr>
+<tr>
+<td><code>depot</code></td>
+<td>0</td>
+<td>Location index at which the vehicle starts and ends.</td>
+</tr>
+<tr>
+<td><code>shift</code></td>
+<td><code>(0, inf)</code></td>
+<td>Earliest departure and latest return.</td>
+</tr>
+<tr>
+<td><code>max_distance</code></td>
+<td>unlimited</td>
+<td>Longest route.</td>
+</tr>
+<tr>
+<td><code>max_duration</code></td>
+<td>unlimited</td>
+<td>Longest time between departure and return.</td>
+</tr>
+</tbody>
+</table>
+<p>Order quantities and vehicle capacities must either all be numbers or all be mappings. Each vehicle leaves as late as its windows allow, so that waiting time is not charged unnecessarily.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations do not accept latest service times, shift ends, <code>max_distance</code>, <code>max_duration</code>, or <code>cost_per_time</code>.</p>
+<p>Returns <code>FleetSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>routes</code></td>
+<td><code>dict[tuple, list[int]]</code></td>
+<td>Order locations served by each used vehicle, in sequence. Keys are <code>(vehicle type, index)</code>.</td>
+</tr>
+<tr>
+<td><code>unserved</code></td>
+<td><code>list[int]</code></td>
+<td>Locations of the orders left unserved.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">FleetDistributionOptimization</span>
+
+<span class="n">distances</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="p">[</span><span class="mi">10</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">15</span><span class="p">],</span> <span class="p">[</span><span class="mi">12</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">14</span><span class="p">],</span> <span class="p">[</span><span class="mi">20</span><span class="p">,</span> <span class="mi">15</span><span class="p">,</span> <span class="mi">14</span><span class="p">,</span> <span class="mi">0</span><span class="p">]]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">FleetDistributionOptimization</span><span class="p">(</span>
+    <span class="n">distances</span><span class="p">,</span>
+    <span class="n">orders</span><span class="o">=</span><span class="p">{</span><span class="mi">1</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">:</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">:</span> <span class="p">{</span><span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"time_window"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">40</span><span class="p">)}},</span>
+    <span class="n">fleet</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"van"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"count"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">7</span><span class="p">,</span> <span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
+        <span class="s2">"truck"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">12</span><span class="p">,</span> <span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">45</span><span class="p">,</span> <span class="s2">"cost_per_distance"</span><span class="p">:</span> <span class="mf">1.5</span><span class="p">},</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">routes</span><span class="p">)</span>  <span class="c1"># {('van', 0): [3], ('van', 1): [1, 2]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">unserved</span><span class="p">)</span>  <span class="c1"># []</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 107.0</span>
+</code></pre></div>
+<h4 id="method-evaluate">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(routes, result=None)
+</code></pre></div>
+<p><code>routes</code> holds one list of order locations per vehicle, in the order of <code>fleet</code> with each type repeated <code>count</code> times. Trailing vehicles may be omitted.</p>
+<h3 id="class-supplychainnetworkdesign">Class: <code>SupplyChainNetworkDesign</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SupplyChainNetworkDesign(
+    lanes,
+    demands,
+    *,
+    supplies=None,
+    supply_costs=None,
+    facilities=None,
+    min_open=None,
+    max_open=None,
+    single_sourcing=False,
+    unmet_cost=None,
+)
+</code></pre></div>
+<p>Choose facilities and shipments that serve customer demand through a multi-stage network at minimum cost. The cost covers facilities, handling, lanes, transport, supply, and unmet demand.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lanes</code></td>
+<td>iterable</td>
+<td>Transport links <code>(origin, destination)</code> or <code>(origin, destination, fields)</code>.</td>
+</tr>
+<tr>
+<td><code>demands</code></td>
+<td>mapping</td>
+<td>Customer to demand. Use a number for every customer with one product, or a mapping from product to quantity for every customer.</td>
+</tr>
+<tr>
+<td><code>supplies</code></td>
+<td>mapping or <code>None</code></td>
+<td>Source node to the quantity available, as a mapping from product to quantity or as one number shared by all products.</td>
+</tr>
+<tr>
+<td><code>supply_costs</code></td>
+<td>mapping or <code>None</code></td>
+<td>Source node to the non-negative cost per unit supplied, as a number or a mapping from product to cost. Each node must appear in <code>supplies</code>.</td>
+</tr>
+<tr>
+<td><code>facilities</code></td>
+<td>mapping or <code>None</code></td>
+<td>Candidate site to a mapping of facility fields. A site cannot have demand.</td>
+</tr>
+<tr>
+<td><code>min_open</code>, <code>max_open</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Limits on the number of open facilities.</td>
+</tr>
+<tr>
+<td><code>single_sourcing</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> requires each customer to receive all its products over one lane or from its own supply.</td>
+</tr>
+<tr>
+<td><code>unmet_cost</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative cost per unit of demand left unserved. <code>None</code> requires all demand to be met.</td>
+</tr>
+</tbody>
+</table>
+<p>Lane fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cost</code></td>
+<td>0</td>
+<td>Non-negative cost per unit shipped, as a number or a mapping from product to cost.</td>
+</tr>
+<tr>
+<td><code>capacity</code></td>
+<td>unlimited</td>
+<td>Limit on the total units of all products.</td>
+</tr>
+<tr>
+<td><code>fixed_cost</code></td>
+<td>0</td>
+<td>Non-negative cost charged when the lane is used.</td>
+</tr>
+</tbody>
+</table>
+<p>Facility fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>fixed_cost</code></td>
+<td>0</td>
+<td>Cost of opening the facility.</td>
+</tr>
+<tr>
+<td><code>capacity</code></td>
+<td>unlimited</td>
+<td>Throughput limit.</td>
+</tr>
+<tr>
+<td><code>sizes</code></td>
+<td>none</td>
+<td>List of <code>(capacity, fixed_cost)</code> options, of which at most one is chosen. Replaces <code>capacity</code> and <code>fixed_cost</code>.</td>
+</tr>
+<tr>
+<td><code>handling_cost</code></td>
+<td>0</td>
+<td>Non-negative cost per unit of throughput.</td>
+</tr>
+<tr>
+<td><code>min_throughput</code></td>
+<td>0</td>
+<td>Least throughput when open. Shipments may not circulate to reach it.</td>
+</tr>
+<tr>
+<td><code>usage</code></td>
+<td>1</td>
+<td>Capacity taken by one unit, as a number or a mapping from product to amount. Applies to <code>capacity</code> and <code>min_throughput</code>.</td>
+</tr>
+<tr>
+<td><code>existing</code></td>
+<td><code>False</code></td>
+<td><code>True</code> keeps the facility open.</td>
+</tr>
+</tbody>
+</table>
+<p>The throughput of a facility is everything it receives plus its own supply. A closed facility handles no flow and provides no supply. Flow is conserved at every node that is neither a source nor a customer.</p>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>SupplyChainSolution</code>. With a single product, the product is omitted from the keys of <code>flows</code> and <code>unmet</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>facilities</code></td>
+<td><code>dict</code></td>
+<td>Capacity of each open facility.</td>
+</tr>
+<tr>
+<td><code>flows</code></td>
+<td><code>dict[tuple, float]</code></td>
+<td>Quantity shipped, by <code>(origin, destination, product)</code>.</td>
+</tr>
+<tr>
+<td><code>lanes</code></td>
+<td><code>list[tuple]</code></td>
+<td>Used lanes that have a fixed cost.</td>
+</tr>
+<tr>
+<td><code>unmet</code></td>
+<td><code>dict</code></td>
+<td>Demand left unserved, by <code>(customer, product)</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SupplyChainNetworkDesign</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SupplyChainNetworkDesign</span><span class="p">(</span>
+    <span class="n">lanes</span><span class="o">=</span><span class="p">[</span>
+        <span class="p">(</span><span class="s2">"plant"</span><span class="p">,</span> <span class="s2">"east"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"plant"</span><span class="p">,</span> <span class="s2">"west"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mi">3</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"east"</span><span class="p">,</span> <span class="s2">"c1"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"east"</span><span class="p">,</span> <span class="s2">"c2"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mi">4</span><span class="p">}),</span>
+        <span class="p">(</span><span class="s2">"west"</span><span class="p">,</span> <span class="s2">"c2"</span><span class="p">,</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}),</span>
+    <span class="p">],</span>
+    <span class="n">demands</span><span class="o">=</span><span class="p">{</span><span class="s2">"c1"</span><span class="p">:</span> <span class="mi">40</span><span class="p">,</span> <span class="s2">"c2"</span><span class="p">:</span> <span class="mi">30</span><span class="p">},</span>
+    <span class="n">supplies</span><span class="o">=</span><span class="p">{</span><span class="s2">"plant"</span><span class="p">:</span> <span class="mi">100</span><span class="p">},</span>
+    <span class="n">facilities</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"east"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">80</span><span class="p">},</span>
+        <span class="s2">"west"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"fixed_cost"</span><span class="p">:</span> <span class="mi">90</span><span class="p">,</span> <span class="s2">"capacity"</span><span class="p">:</span> <span class="mi">80</span><span class="p">},</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">facilities</span><span class="p">)</span>  <span class="c1"># {'east': 80.0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">flows</span><span class="p">)</span>  <span class="c1"># {('plant', 'east'): 70.0, ('east', 'c1'): 40.0, ('east', 'c2'): 30.0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 400.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_1">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(sizes, flow, draw, result=None)
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sizes</code></td>
+<td>one entry per facility</td>
+<td>Index of the chosen size, 0 for a facility without <code>sizes</code>, or <code>None</code> for a closed facility.</td>
+</tr>
+<tr>
+<td><code>flow</code></td>
+<td>lanes × products array</td>
+<td>Quantity shipped on each lane.</td>
+</tr>
+<tr>
+<td><code>draw</code></td>
+<td>nodes × products array</td>
+<td>Quantity taken from the supply of each node.</td>
+</tr>
+</tbody>
+</table>
+<p>Rows and columns follow the attributes <code>nodes</code> and <code>products</code> of the problem. Facilities and lanes keep their input order.</p>
+<h2 id="manufacturing-and-production">Manufacturing and production</h2>
+<h3 id="class-cuttingstockoptimization">Class: <code>CuttingStockOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">CuttingStockOptimization(
+    lengths,
+    demands,
+    stock_lengths,
+    *,
+    stock_costs=None,
+    stock_available=None,
+    kerf=0.0,
+)
+</code></pre></div>
+<p>Cut pieces from bars, rolls, or boards of stock length to meet demand at minimum stock cost. Cutting more pieces than demanded is allowed.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lengths</code></td>
+<td>mapping or one value per piece type</td>
+<td>Positive length of each piece type. Mapping keys become the piece labels, and positions are used otherwise.</td>
+</tr>
+<tr>
+<td><code>demands</code></td>
+<td>mapping or one value per piece type</td>
+<td>Non-negative whole number of pieces required.</td>
+</tr>
+<tr>
+<td><code>stock_lengths</code></td>
+<td>number, mapping, or one value per stock type</td>
+<td>Positive length of each stock type, labelled in the same way.</td>
+</tr>
+<tr>
+<td><code>stock_costs</code></td>
+<td>number, mapping, one value per stock type, or <code>None</code></td>
+<td>Non-negative cost of one stock item. <code>None</code> uses 1 for a single stock type, which minimizes the number of items, and the stock length for several types, which minimizes material.</td>
+</tr>
+<tr>
+<td><code>stock_available</code></td>
+<td>number, mapping, one value per stock type, or <code>None</code></td>
+<td>Whole number of items available of each type, or <code>inf</code>. <code>None</code> is unlimited.</td>
+</tr>
+<tr>
+<td><code>kerf</code></td>
+<td><code>float</code></td>
+<td>Non-negative length lost between adjacent pieces. No loss occurs after the last piece of an item.</td>
+</tr>
+</tbody>
+</table>
+<p>A demanded piece longer than every stock length raises <code>ValueError</code>.</p>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>CuttingSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>patterns</code></td>
+<td><code>list[tuple]</code></td>
+<td>Entries <code>(stock, pieces, count)</code>: <code>count</code> items of type <code>stock</code> are each cut into the listed <code>pieces</code>.</td>
+</tr>
+<tr>
+<td><code>rolls</code></td>
+<td><code>dict</code></td>
+<td>Number of items used of each stock type.</td>
+</tr>
+<tr>
+<td><code>trim</code></td>
+<td><code>float</code></td>
+<td>Total stock length left over.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">CuttingStockOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">CuttingStockOptimization</span><span class="p">(</span>
+    <span class="n">lengths</span><span class="o">=</span><span class="p">{</span><span class="s2">"rail"</span><span class="p">:</span> <span class="mi">45</span><span class="p">,</span> <span class="s2">"post"</span><span class="p">:</span> <span class="mi">36</span><span class="p">,</span> <span class="s2">"brace"</span><span class="p">:</span> <span class="mi">31</span><span class="p">},</span>
+    <span class="n">demands</span><span class="o">=</span><span class="p">{</span><span class="s2">"rail"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"post"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"brace"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
+    <span class="n">stock_lengths</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 3.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">rolls</span><span class="p">)</span>  <span class="c1"># {0: 3}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">trim</span><span class="p">)</span>  <span class="c1"># 107.0</span>
+</code></pre></div>
+<h3 id="class-facilitylayoutoptimization">Class: <code>FacilityLayoutOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">FacilityLayoutOptimization(
+    flows,
+    locations=None,
+    *,
+    distances=None,
+    metric='rectilinear',
+    handling_costs=1.0,
+    placement_costs=None,
+    fixed=None,
+    current_layout=None,
+    relocation_costs=0.0,
+)
+</code></pre></div>
+<p>Place machines or departments at distinct candidate locations to minimize material-handling, placement, and relocation cost.</p>
+<div class="arithmatex">\[
+\min_\pi\ \sum_{i,j}h_{ij}\,f_{ij}\,d_{\pi(i)\pi(j)}+\sum_i c_{i\pi(i)}+\sum_{i:\,\pi(i)\ne\pi_0(i)}r_i
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>flows</code></td>
+<td>facilities × facilities array</td>
+<td>Non-negative material flow <span class="arithmatex">\(f_{ij}\)</span>.</td>
+</tr>
+<tr>
+<td><code>locations</code></td>
+<td>locations × coordinates array</td>
+<td>Coordinates of the candidate locations.</td>
+</tr>
+<tr>
+<td><code>distances</code></td>
+<td>locations × locations array</td>
+<td>Non-negative distances <span class="arithmatex">\(d_{kl}\)</span>.</td>
+</tr>
+<tr>
+<td><code>metric</code></td>
+<td><code>str</code></td>
+<td>Distance between coordinates: <code>"rectilinear"</code> or <code>"euclidean"</code>.</td>
+</tr>
+<tr>
+<td><code>handling_costs</code></td>
+<td>number or facilities × facilities array</td>
+<td>Non-negative cost <span class="arithmatex">\(h_{ij}\)</span> of one unit of flow over one unit of distance.</td>
+</tr>
+<tr>
+<td><code>placement_costs</code></td>
+<td>facilities × locations array or <code>None</code></td>
+<td>Cost <span class="arithmatex">\(c_{ik}\)</span> of placing the facility at the location. <code>inf</code> forbids the location.</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Facility index to its required location index.</td>
+</tr>
+<tr>
+<td><code>current_layout</code></td>
+<td>mapping or <code>None</code></td>
+<td>Facility index to its present location index <span class="arithmatex">\(\pi_0(i)\)</span>.</td>
+</tr>
+<tr>
+<td><code>relocation_costs</code></td>
+<td>number or one value per facility</td>
+<td>Non-negative cost <span class="arithmatex">\(r_i\)</span> of moving the facility away from its present location. Requires <code>current_layout</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Give either <code>locations</code> or <code>distances</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>LayoutSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>layout</code></td>
+<td><code>dict[int, int]</code></td>
+<td>Location of each facility.</td>
+</tr>
+<tr>
+<td><code>handling_cost</code></td>
+<td><code>float</code></td>
+<td>Material-handling cost.</td>
+</tr>
+<tr>
+<td><code>placement_cost</code></td>
+<td><code>float</code></td>
+<td>Placement and relocation cost.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">FacilityLayoutOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">FacilityLayoutOptimization</span><span class="p">(</span>
+    <span class="n">flows</span><span class="o">=</span><span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">20</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">]],</span>
+    <span class="n">locations</span><span class="o">=</span><span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">30</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span>
+    <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">layout</span><span class="p">)</span>  <span class="c1"># {0: 0, 1: 1, 2: 2}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">handling_cost</span><span class="p">)</span>  <span class="c1"># 850.0</span>
+</code></pre></div>
+<h3 id="class-machiningtoolpathoptimization">Class: <code>MachiningToolPathOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MachiningToolPathOptimization(
+    points,
+    *,
+    home=None,
+    motion='chebyshev',
+    axis_speeds=1.0,
+    return_home=True,
+    tools=None,
+    tool_change_time=0.0,
+    tool_order=None,
+)
+</code></pre></div>
+<p>Order the points that a machine visits to minimize cycle time, which is the sum of travel and tool-change time.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>points</code></td>
+<td>points × axes array</td>
+<td>Coordinates, at least one point.</td>
+</tr>
+<tr>
+<td><code>home</code></td>
+<td>one value per axis or <code>None</code></td>
+<td>Starting position. <code>None</code> is the origin.</td>
+</tr>
+<tr>
+<td><code>motion</code></td>
+<td><code>str</code></td>
+<td><code>"chebyshev"</code> moves all axes at once, so the slowest axis sets the time. <code>"rectilinear"</code> moves one axis at a time. <code>"euclidean"</code> follows a straight line at one feed rate.</td>
+</tr>
+<tr>
+<td><code>axis_speeds</code></td>
+<td>number or one value per axis</td>
+<td>Positive speed. Euclidean motion requires the same speed for every axis.</td>
+</tr>
+<tr>
+<td><code>return_home</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> ends the path at <code>home</code>.</td>
+</tr>
+<tr>
+<td><code>tools</code></td>
+<td>one label per point or <code>None</code></td>
+<td>Tool required at the point.</td>
+</tr>
+<tr>
+<td><code>tool_change_time</code></td>
+<td><code>float</code></td>
+<td>Non-negative time added when consecutive points use different tools.</td>
+</tr>
+<tr>
+<td><code>tool_order</code></td>
+<td>iterable of tools or <code>None</code></td>
+<td>Order in which tools are used. All points of one tool are completed before the next. Requires <code>tools</code> and must include every tool in use.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>ToolPathSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sequence</code></td>
+<td><code>list[int]</code></td>
+<td>Point indices in machining order.</td>
+</tr>
+<tr>
+<td><code>travel_time</code></td>
+<td><code>float</code></td>
+<td>Positioning time.</td>
+</tr>
+<tr>
+<td><code>tool_changes</code></td>
+<td><code>int</code></td>
+<td>Number of tool changes between points.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MachiningToolPathOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MachiningToolPathOptimization</span><span class="p">(</span>
+    <span class="p">[(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">),</span> <span class="p">(</span><span class="mi">20</span><span class="p">,</span> <span class="mi">5</span><span class="p">)],</span>
+    <span class="n">axis_speeds</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span>
+    <span class="n">tools</span><span class="o">=</span><span class="p">[</span><span class="s2">"drill"</span><span class="p">,</span> <span class="s2">"drill"</span><span class="p">,</span> <span class="s2">"tap"</span><span class="p">,</span> <span class="s2">"tap"</span><span class="p">],</span>
+    <span class="n">tool_change_time</span><span class="o">=</span><span class="mf">2.0</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">travel_time</span><span class="p">)</span>  <span class="c1"># 6.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">tool_changes</span><span class="p">)</span>  <span class="c1"># 1</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 8.0</span>
+</code></pre></div>
+<h3 id="class-manufacturingoperationsequencing">Class: <code>ManufacturingOperationSequencing</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ManufacturingOperationSequencing(
+    operations,
+    *,
+    precedence=None,
+    families=None,
+    setup_times=None,
+    release_times=None,
+    due_dates=None,
+    weights=None,
+    objective='makespan',
+)
+</code></pre></div>
+<p>Assign operations to machines and sequence them subject to precedence relations. A machine processes one operation at a time, without interruption.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>operations</code></td>
+<td>mapping</td>
+<td>Operation to <code>(machine, time)</code>, or to <code>{machine: time}</code> listing every machine able to perform it. Times are non-negative.</td>
+</tr>
+<tr>
+<td><code>precedence</code></td>
+<td>iterable or <code>None</code></td>
+<td>Relations <code>(before, after)</code> or <code>(before, after, lag)</code>. The non-negative <code>lag</code> is the least time between the end of <code>before</code> and the start of <code>after</code>. The relations must form an acyclic network.</td>
+</tr>
+<tr>
+<td><code>families</code></td>
+<td>mapping or <code>None</code></td>
+<td>Operation to its setup family. An operation not listed forms its own family.</td>
+</tr>
+<tr>
+<td><code>setup_times</code></td>
+<td>mapping or <code>None</code></td>
+<td><code>setup_times[machine][a][b]</code> is the non-negative changeover time between consecutive operations of families <code>a</code> and <code>b</code>. Missing entries are 0.</td>
+</tr>
+<tr>
+<td><code>release_times</code></td>
+<td>mapping or <code>None</code></td>
+<td>Operation to its earliest start. Missing entries are 0.</td>
+</tr>
+<tr>
+<td><code>due_dates</code></td>
+<td>mapping or <code>None</code></td>
+<td>Operation to its due date. Required by <code>"weighted_tardiness"</code>.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>mapping or <code>None</code></td>
+<td>Operation to its non-negative weight in the objective.</td>
+</tr>
+<tr>
+<td><code>objective</code></td>
+<td><code>str</code></td>
+<td>One of the values in the next table.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>objective</code></th>
+<th>Minimized quantity</th>
+<th>Weights</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"makespan"</code></td>
+<td>Largest completion time</td>
+<td>Not used</td>
+</tr>
+<tr>
+<td><code>"weighted_tardiness"</code></td>
+<td>Weighted sum of <span class="arithmatex">\(\max(0, C_i-d_i)\)</span> over operations with a due date</td>
+<td>1 for operations not listed</td>
+</tr>
+<tr>
+<td><code>"weighted_completion_time"</code></td>
+<td>Weighted sum of completion times <span class="arithmatex">\(C_i\)</span></td>
+<td>Without <code>weights</code>, 1 for operations that have no successor and 0 for the others. With <code>weights</code>, 0 for operations not listed.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations index time in whole units and require integer processing, setup, release, and lag times. They also require positive processing times on machines whose setup times violate the triangle inequality, as described for <a href="api-templates.html#class-jobshop"><code>JobShop</code></a>.</p>
+<p>Returns <code>SequencingSolution</code>, whose <code>schedule: dict</code> maps each operation to <code>(machine, start, end)</code>.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">ManufacturingOperationSequencing</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">ManufacturingOperationSequencing</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"cut"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"saw"</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="s2">"weld"</span><span class="p">:</span> <span class="p">(</span><span class="s2">"welder"</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"paint"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"booth-1"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"booth-2"</span><span class="p">:</span> <span class="mi">3</span><span class="p">}},</span>
+    <span class="n">precedence</span><span class="o">=</span><span class="p">[(</span><span class="s2">"cut"</span><span class="p">,</span> <span class="s2">"weld"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"weld"</span><span class="p">,</span> <span class="s2">"paint"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">schedule</span><span class="p">)</span>  <span class="c1"># {'cut': ('saw', 0.0, 3.0), 'weld': ('welder', 3.0, 7.0), 'paint': ('booth-1', 8.0, 10.0)}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 10.0</span>
+</code></pre></div>
+<h3 id="class-materialblendingoptimization">Class: <code>MaterialBlendingOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaterialBlendingOptimization(ingredients, products)
+</code></pre></div>
+<p>Blend ingredients into products that meet their specifications at minimum cost, net of product revenue. Property values blend as averages weighted by amount.</p>
+<p>Both parameters are non-empty mappings from a name to a mapping of fields.</p>
+<p>Fields of <code>ingredients</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>cost</code></td>
+<td>0</td>
+<td>Cost of one unit.</td>
+</tr>
+<tr>
+<td><code>available</code></td>
+<td>unlimited</td>
+<td>Largest total amount used.</td>
+</tr>
+<tr>
+<td><code>composition</code></td>
+<td>empty</td>
+<td>Mapping from property to its value in the ingredient. Missing properties are 0.</td>
+</tr>
+<tr>
+<td><code>min_use</code></td>
+<td>0</td>
+<td>Least total amount if the ingredient is used at all.</td>
+</tr>
+<tr>
+<td><code>fixed_cost</code></td>
+<td>0</td>
+<td>Cost charged if the ingredient is used at all. A negative value is a credit and requires a positive <code>min_use</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Fields of <code>products</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>quantity</code></td>
+<td>required</td>
+<td>Amount to produce, or a range <code>(least, most)</code>.</td>
+</tr>
+<tr>
+<td><code>price</code></td>
+<td>0</td>
+<td>Revenue from one unit.</td>
+</tr>
+<tr>
+<td><code>specs</code></td>
+<td>none</td>
+<td>Mapping from property to bounds <code>(least, most)</code>. <code>None</code> leaves a side open.</td>
+</tr>
+<tr>
+<td><code>shares</code></td>
+<td>none</td>
+<td>Mapping from ingredient to bounds <code>(least, most)</code> on its fraction of the product.</td>
+</tr>
+<tr>
+<td><code>max_ingredients</code></td>
+<td>unlimited</td>
+<td>Largest number of ingredients in the product.</td>
+</tr>
+<tr>
+<td><code>min_inclusion</code></td>
+<td>0</td>
+<td>Least fraction of an ingredient that is used in the product at all, as one value or a mapping from ingredient to fraction.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>LP</code> (default), <code>MILP</code>. An instance with <code>min_use</code>, <code>fixed_cost</code>, <code>max_ingredients</code>, or <code>min_inclusion</code> requires <code>formulation="MILP"</code>, and the default LP raises <code>ValueError</code> for it. <code>min_use</code> and <code>fixed_cost</code> then need a finite bound on the amount of the ingredient, from <code>available</code> or from the product quantities. <code>max_ingredients</code> and <code>min_inclusion</code> need a finite largest quantity of the product.</p>
+<p>Returns <code>BlendSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>recipes</code></td>
+<td><code>dict[name, dict]</code></td>
+<td>Amount of each ingredient used in each product.</td>
+</tr>
+<tr>
+<td><code>quantities</code></td>
+<td><code>dict[name, float]</code></td>
+<td>Amount of each product.</td>
+</tr>
+<tr>
+<td><code>properties</code></td>
+<td><code>dict[name, dict]</code></td>
+<td>Blended value of each property in each product, or <code>nan</code> for a product with zero quantity.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaterialBlendingOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaterialBlendingOptimization</span><span class="p">(</span>
+    <span class="n">ingredients</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"corn"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mf">0.30</span><span class="p">,</span> <span class="s2">"composition"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"protein"</span><span class="p">:</span> <span class="mf">0.09</span><span class="p">}},</span>
+        <span class="s2">"soybean"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cost"</span><span class="p">:</span> <span class="mf">0.90</span><span class="p">,</span> <span class="s2">"composition"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"protein"</span><span class="p">:</span> <span class="mf">0.45</span><span class="p">}},</span>
+    <span class="p">},</span>
+    <span class="n">products</span><span class="o">=</span><span class="p">{</span><span class="s2">"feed"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"quantity"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"specs"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"protein"</span><span class="p">:</span> <span class="p">(</span><span class="mf">0.18</span><span class="p">,</span> <span class="kc">None</span><span class="p">)}}},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">({</span><span class="n">name</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">amount</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">amount</span> <span class="ow">in</span> <span class="n">solution</span><span class="o">.</span><span class="n">recipes</span><span class="p">[</span><span class="s2">"feed"</span><span class="p">]</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>  <span class="c1"># {'corn': 75.0, 'soybean': 25.0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">quantities</span><span class="p">)</span>  <span class="c1"># {'feed': 100.0}</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>  <span class="c1"># 45.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_2">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(recipes, result=None)
+</code></pre></div>
+<p><code>recipes</code> maps each product to a mapping from ingredient to amount. Products and ingredients left out have amount 0.</p>
+<h3 id="class-productionlotsizing">Class: <code>ProductionLotSizing</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ProductionLotSizing(
+    demand,
+    *,
+    bom=None,
+    capacities=None,
+    usage=None,
+    setup_times=None,
+    setup_costs=0.0,
+    production_costs=0.0,
+    holding_costs=0.0,
+    lead_times=None,
+    initial_inventory=None,
+    backlog_costs=None,
+    overtime_costs=None,
+    max_overtime=None,
+)
+</code></pre></div>
+<p>Plan production quantities and setups for several items over a horizon of periods. The plan meets demand at minimum setup, production, holding, backlog, and overtime cost, within resource capacities.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>demand</code></td>
+<td>mapping</td>
+<td>Item to its non-negative external demand per period. All items need the same number of periods.</td>
+</tr>
+<tr>
+<td><code>bom</code></td>
+<td>mapping or <code>None</code></td>
+<td>Bill of materials: parent item to <code>{component: quantity per unit}</code>. Components are consumed in the period in which production of the parent starts. Cycles are rejected.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>mapping or <code>None</code></td>
+<td>Resource to its capacity per period.</td>
+</tr>
+<tr>
+<td><code>usage</code></td>
+<td>mapping or <code>None</code></td>
+<td><code>usage[item][resource]</code> is the capacity used by one unit.</td>
+</tr>
+<tr>
+<td><code>setup_times</code></td>
+<td>mapping or <code>None</code></td>
+<td><code>setup_times[item][resource]</code> is the capacity used by one setup.</td>
+</tr>
+<tr>
+<td><code>setup_costs</code></td>
+<td>number or mapping</td>
+<td>Cost of producing the item in a period.</td>
+</tr>
+<tr>
+<td><code>production_costs</code></td>
+<td>number or mapping</td>
+<td>Cost of one unit produced.</td>
+</tr>
+<tr>
+<td><code>holding_costs</code></td>
+<td>number or mapping</td>
+<td>Cost of one unit in stock at the end of a period.</td>
+</tr>
+<tr>
+<td><code>lead_times</code></td>
+<td>mapping or <code>None</code></td>
+<td>Item to the whole number of periods between the start of production and availability. Missing entries are 0.</td>
+</tr>
+<tr>
+<td><code>initial_inventory</code></td>
+<td>mapping or <code>None</code></td>
+<td>Item to its stock before the first period. Missing entries are 0.</td>
+</tr>
+<tr>
+<td><code>backlog_costs</code></td>
+<td>number, mapping, or <code>None</code></td>
+<td>Cost per unit and period of late delivery. A number allows backlog for every end item, and a mapping for the items listed. End items are those that no other item consumes. All demand is met by the last period.</td>
+</tr>
+<tr>
+<td><code>overtime_costs</code></td>
+<td>number, mapping, or <code>None</code></td>
+<td>Cost of one unit of capacity beyond the limit. A number allows overtime on every resource, and a mapping on the resources listed.</td>
+</tr>
+<tr>
+<td><code>max_overtime</code></td>
+<td>number, mapping, or <code>None</code></td>
+<td>Largest overtime per period. <code>None</code> is unlimited.</td>
+</tr>
+</tbody>
+</table>
+<p>All values are non-negative. Item costs are one number for all items or a mapping from item, and each mapping entry, <code>capacities</code> entry, and <code>max_overtime</code> entry is one number or one value per period. Items missing from a cost mapping cost 0.</p>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>LotSizingSolution</code>. Every field holds one list per key, with one entry per period.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>production</code></td>
+<td><code>dict[item, list[float]]</code></td>
+<td>Quantity whose production starts in the period.</td>
+</tr>
+<tr>
+<td><code>setups</code></td>
+<td><code>dict[item, list[bool]]</code></td>
+<td>Whether the item is produced in the period.</td>
+</tr>
+<tr>
+<td><code>inventory</code></td>
+<td><code>dict[item, list[float]]</code></td>
+<td>Stock at the end of the period.</td>
+</tr>
+<tr>
+<td><code>backlog</code></td>
+<td><code>dict[item, list[float]]</code></td>
+<td>Demand still open at the end of the period, for items that allow backlog.</td>
+</tr>
+<tr>
+<td><code>overtime</code></td>
+<td><code>dict[resource, list[float]]</code></td>
+<td>Capacity used beyond the limit.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProductionLotSizing</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">ProductionLotSizing</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"bike"</span><span class="p">:</span> <span class="p">[</span><span class="mi">20</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">40</span><span class="p">]},</span>
+    <span class="n">bom</span><span class="o">=</span><span class="p">{</span><span class="s2">"bike"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"wheel"</span><span class="p">:</span> <span class="mi">2</span><span class="p">}},</span>
+    <span class="n">capacities</span><span class="o">=</span><span class="p">{</span><span class="s2">"assembly"</span><span class="p">:</span> <span class="mi">60</span><span class="p">},</span>
+    <span class="n">usage</span><span class="o">=</span><span class="p">{</span><span class="s2">"bike"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"assembly"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}},</span>
+    <span class="n">setup_costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"bike"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"wheel"</span><span class="p">:</span> <span class="mi">50</span><span class="p">},</span>
+    <span class="n">holding_costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"bike"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"wheel"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">setups</span><span class="p">)</span>  <span class="c1"># {'bike': [True, False, True], 'wheel': [True, False, True]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">inventory</span><span class="p">[</span><span class="s2">"bike"</span><span class="p">])</span>  <span class="c1"># [30.0, 0.0, 0.0]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 360.0</span>
+</code></pre></div>
+<h2 id="energy">Energy</h2>
+<h3 id="class-unitcommitmentoptimization">Class: <code>UnitCommitmentOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">UnitCommitmentOptimization(
+    units,
+    demand,
+    *,
+    reserve=0.0,
+    shedding_cost=None,
+    lines=None,
+    slack_bus=None,
+    contingencies=None,
+    emergency_limits=None,
+)
+</code></pre></div>
+<p>Decide which generating units run in each period and how much they produce, at minimum operating cost. A transmission network and protection against single line outages (N-1 security) are optional.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>units</code></td>
+<td>mapping</td>
+<td>Unit to a mapping of the fields listed below.</td>
+</tr>
+<tr>
+<td><code>demand</code></td>
+<td>one value per period, or mapping</td>
+<td>Non-negative load. With <code>lines</code>, a mapping from bus to the load per period.</td>
+</tr>
+<tr>
+<td><code>reserve</code></td>
+<td>number or one value per period</td>
+<td>Spinning reserve that the unused output of the running units must cover.</td>
+</tr>
+<tr>
+<td><code>shedding_cost</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative cost per unit of unserved load. <code>None</code> requires all load to be served.</td>
+</tr>
+<tr>
+<td><code>lines</code></td>
+<td>iterable or <code>None</code></td>
+<td>Lines <code>(from_bus, to_bus, reactance, limit)</code> with positive reactance. The network must be connected. Flows follow the DC power-flow approximation.</td>
+</tr>
+<tr>
+<td><code>slack_bus</code></td>
+<td>bus or <code>None</code></td>
+<td>Reference bus of the power-flow model. <code>None</code> uses the first bus.</td>
+</tr>
+<tr>
+<td><code>contingencies</code></td>
+<td>iterable of line indices, <code>"all"</code>, or <code>None</code></td>
+<td>Line outages after which all flows must stay within the emergency limits. <code>"all"</code> covers every outage that leaves the network connected. Naming a line whose outage splits the network raises <code>ValueError</code>.</td>
+</tr>
+<tr>
+<td><code>emergency_limits</code></td>
+<td>one value per line or <code>None</code></td>
+<td>Flow limits after an outage. <code>None</code> uses the normal limits.</td>
+</tr>
+</tbody>
+</table>
+<p>Fields of <code>units</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>max_output</code></td>
+<td>required</td>
+<td>Largest output when running.</td>
+</tr>
+<tr>
+<td><code>min_output</code></td>
+<td>0</td>
+<td>Least output when running.</td>
+</tr>
+<tr>
+<td><code>marginal_cost</code></td>
+<td>0</td>
+<td>Cost of one unit of output, or a list of blocks <code>(size, price)</code> with non-decreasing prices. The blocks cover the output above <code>min_output</code> and must add up to <code>max_output - min_output</code>. The minimum output is priced at the first block.</td>
+</tr>
+<tr>
+<td><code>no_load_cost</code></td>
+<td>0</td>
+<td>Cost of each running period.</td>
+</tr>
+<tr>
+<td><code>startup_cost</code>, <code>shutdown_cost</code></td>
+<td>0</td>
+<td>Cost of each start and each stop.</td>
+</tr>
+<tr>
+<td><code>ramp_up</code>, <code>ramp_down</code></td>
+<td>unlimited</td>
+<td>Largest increase and decrease of output between consecutive running periods.</td>
+</tr>
+<tr>
+<td><code>startup_ramp</code>, <code>shutdown_ramp</code></td>
+<td>unlimited</td>
+<td>Largest output in the first period after a start and in the last period before a stop. Neither may be below <code>min_output</code>.</td>
+</tr>
+<tr>
+<td><code>min_up</code>, <code>min_down</code></td>
+<td>1</td>
+<td>Least number of consecutive periods on and off.</td>
+</tr>
+<tr>
+<td><code>initial_status</code></td>
+<td>off</td>
+<td>Number of periods the unit has been on (positive) or off (negative) before the horizon. The default is a unit that has been off long enough to start.</td>
+</tr>
+<tr>
+<td><code>initial_output</code></td>
+<td>none</td>
+<td>Output before the horizon of a unit that was on. The ramp limits apply to its first period only when this value is given.</td>
+</tr>
+<tr>
+<td><code>bus</code></td>
+<td>none</td>
+<td>Bus of the unit. Required with <code>lines</code>.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>CommitmentSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>commitment</code></td>
+<td><code>dict[unit, list[int]]</code></td>
+<td>1 in the periods in which the unit runs, otherwise 0.</td>
+</tr>
+<tr>
+<td><code>output</code></td>
+<td><code>dict[unit, list[float]]</code></td>
+<td>Output per period.</td>
+</tr>
+<tr>
+<td><code>startups</code></td>
+<td><code>dict[unit, list[int]]</code></td>
+<td>1 in the periods in which the unit starts, otherwise 0.</td>
+</tr>
+<tr>
+<td><code>shed</code></td>
+<td><code>list[float]</code></td>
+<td>Unserved load per period.</td>
+</tr>
+<tr>
+<td><code>flows</code></td>
+<td><code>dict[int, list[float]]</code></td>
+<td>Flow on each line by period, positive from <code>from_bus</code> to <code>to_bus</code>. Empty without <code>lines</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">UnitCommitmentOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">UnitCommitmentOptimization</span><span class="p">(</span>
+    <span class="p">{</span>
+        <span class="s2">"coal"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"min_output"</span><span class="p">:</span> <span class="mi">50</span><span class="p">,</span> <span class="s2">"max_output"</span><span class="p">:</span> <span class="mi">200</span><span class="p">,</span> <span class="s2">"marginal_cost"</span><span class="p">:</span> <span class="mi">20</span><span class="p">,</span> <span class="s2">"startup_cost"</span><span class="p">:</span> <span class="mi">500</span><span class="p">,</span>
+                 <span class="s2">"initial_status"</span><span class="p">:</span> <span class="mi">5</span><span class="p">},</span>
+        <span class="s2">"gas"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"min_output"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"max_output"</span><span class="p">:</span> <span class="mi">100</span><span class="p">,</span> <span class="s2">"marginal_cost"</span><span class="p">:</span> <span class="mi">45</span><span class="p">,</span> <span class="s2">"startup_cost"</span><span class="p">:</span> <span class="mi">50</span><span class="p">},</span>
+    <span class="p">},</span>
+    <span class="n">demand</span><span class="o">=</span><span class="p">[</span><span class="mi">150</span><span class="p">,</span> <span class="mi">240</span><span class="p">,</span> <span class="mi">180</span><span class="p">],</span>
+    <span class="n">reserve</span><span class="o">=</span><span class="mi">10</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">commitment</span><span class="p">)</span>  <span class="c1"># {'coal': [1, 1, 1], 'gas': [0, 1, 0]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">output</span><span class="p">)</span>  <span class="c1"># {'coal': [150.0, 200.0, 180.0], 'gas': [0.0, 40.0, 0.0]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 12450.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_3">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(on, out, shed=None, result=None)
+</code></pre></div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>on</code></td>
+<td>units × periods array of 0/1 or <code>bool</code></td>
+<td>Commitment of each unit, in the order of <code>units</code>.</td>
+</tr>
+<tr>
+<td><code>out</code></td>
+<td>units × periods array</td>
+<td>Output of each unit.</td>
+</tr>
+<tr>
+<td><code>shed</code></td>
+<td>buses × periods array or <code>None</code></td>
+<td>Unserved load, in the order of the attribute <code>buses</code> of the problem. Without <code>lines</code> there is one row. <code>None</code> is zero.</td>
+</tr>
+</tbody>
+</table>
+<h2 id="electronic-design-automation">Electronic design automation</h2>
+<h3 id="class-interconnecttopologyoptimization">Class: <code>InterconnectTopologyOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">InterconnectTopologyOptimization(graph, nets, *, net_widths=None, overflow_cost=None)
+</code></pre></div>
+<p>Route nets through a routing graph at minimum wire, via, and overflow cost. Each net becomes a tree that connects its pins.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="api-templates.html#graph-inputs">graph</a> with named attributes</td>
+<td><code>weight</code> is the non-negative cost of the edge, default 1. <code>capacity</code> is the number of tracks, default unlimited. A nonzero <code>via</code> marks a connection between layers.</td>
+</tr>
+<tr>
+<td><code>nets</code></td>
+<td>mapping or sequence</td>
+<td>Pins of each net, as nodes of the graph. Mapping keys become the net labels, and positions are used otherwise. The pins of a net must be connected in the graph.</td>
+</tr>
+<tr>
+<td><code>net_widths</code></td>
+<td>mapping, one value per net, or <code>None</code></td>
+<td>Non-negative number of tracks the net takes on each edge it uses. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>overflow_cost</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative cost of each track beyond capacity. <code>None</code> makes the capacities hard limits.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulation: <code>MILP</code>.</p>
+<p>Returns <code>InterconnectSolution</code>. Edges are <code>(u, v)</code>, or <code>(u, v, k)</code> when the graph has parallel edges.</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>routes</code></td>
+<td><code>dict[net, list]</code></td>
+<td>Edges used by each net.</td>
+</tr>
+<tr>
+<td><code>wirelength</code></td>
+<td><code>float</code></td>
+<td>Total weight of the edges used, without vias.</td>
+</tr>
+<tr>
+<td><code>vias</code></td>
+<td><code>int</code></td>
+<td>Number of via edges used.</td>
+</tr>
+<tr>
+<td><code>overflow</code></td>
+<td><code>dict</code></td>
+<td>Tracks used beyond capacity on each overloaded edge.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">InterconnectTopologyOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">InterconnectTopologyOptimization</span><span class="o">.</span><span class="n">from_grid</span><span class="p">(</span>
+    <span class="mi">3</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="p">{</span><span class="s2">"clk"</span><span class="p">:</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">0</span><span class="p">)],</span> <span class="s2">"data"</span><span class="p">:</span> <span class="p">[(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">),</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">1</span><span class="p">)]},</span> <span class="n">capacities</span><span class="o">=</span><span class="mi">1</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">wirelength</span><span class="p">)</span>  <span class="c1"># 4.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">vias</span><span class="p">)</span>  <span class="c1"># 0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">routes</span><span class="p">[</span><span class="s2">"clk"</span><span class="p">])</span>  <span class="c1"># [((0, 0, 0), (1, 0, 0)), ((1, 0, 0), (2, 0, 0))]</span>
+</code></pre></div>
+<h4 id="method-from_grid">Method: <code>from_grid</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">InterconnectTopologyOptimization.from_grid(
+    columns,
+    rows,
+    nets,
+    *,
+    layers=1,
+    directions=None,
+    capacities=1,
+    via_cost=1.0,
+    via_capacity=None,
+    wire_cost=1.0,
+    blocked=(),
+    net_widths=None,
+    overflow_cost=None,
+)
+</code></pre></div>
+<p>Class method that builds the routing graph of a layered grid. Nodes are <code>(x, y, layer)</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>columns</code>, <code>rows</code>, <code>layers</code></td>
+<td><code>int</code></td>
+<td>Positive grid dimensions.</td>
+</tr>
+<tr>
+<td><code>nets</code></td>
+<td>mapping or sequence</td>
+<td>Pins of each net as <code>(x, y, layer)</code>, or <code>(x, y)</code> for layer 0.</td>
+</tr>
+<tr>
+<td><code>directions</code></td>
+<td>one value per layer or <code>None</code></td>
+<td><code>"horizontal"</code>, <code>"vertical"</code>, or <code>"both"</code>. <code>None</code> uses <code>"both"</code> for one layer and alternates between horizontal and vertical, starting with horizontal, for several.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>number or one value per layer</td>
+<td>Tracks of each grid edge.</td>
+</tr>
+<tr>
+<td><code>wire_cost</code>, <code>via_cost</code></td>
+<td><code>float</code></td>
+<td>Non-negative cost of moving by one cell and of changing layer.</td>
+</tr>
+<tr>
+<td><code>via_capacity</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Tracks available for vias between two layers at one cell. <code>None</code> is unlimited.</td>
+</tr>
+<tr>
+<td><code>blocked</code></td>
+<td>iterable</td>
+<td>Cells that cannot be used, as <code>(x, y, layer)</code>, or <code>(x, y)</code> for all layers. A pin cannot lie in a blocked cell.</td>
+</tr>
+<tr>
+<td><code>net_widths</code>, <code>overflow_cost</code></td>
+<td></td>
+<td>As in the constructor.</td>
+</tr>
+</tbody>
+</table>
+<h3 id="class-lithographymaskdecomposition">Class: <code>LithographyMaskDecomposition</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">LithographyMaskDecomposition(
+    features,
+    min_spacing,
+    *,
+    masks=2,
+    conflict_weight=1.0,
+    stitch_weight=0.1,
+)
+</code></pre></div>
+<p>Assign layout features to exposure masks for multiple patterning, so that few features on the same mask are closer than the minimum spacing and few features are split between masks.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>features</code></td>
+<td>mapping or sequence</td>
+<td>Shape of each feature: one axis-aligned rectangle <code>(x0, y0, x1, y1)</code>, or a list of rectangles for a feature that may be split where they touch.</td>
+</tr>
+<tr>
+<td><code>min_spacing</code></td>
+<td><code>float</code></td>
+<td>Non-negative distance. Rectangles of different features that are closer than this conflict on one mask.</td>
+</tr>
+<tr>
+<td><code>masks</code></td>
+<td><code>int</code></td>
+<td>Number of masks, at least 2.</td>
+</tr>
+<tr>
+<td><code>conflict_weight</code></td>
+<td><code>float</code></td>
+<td>Non-negative cost of each remaining conflict.</td>
+</tr>
+<tr>
+<td><code>stitch_weight</code></td>
+<td><code>float</code></td>
+<td>Non-negative cost of each stitch, where touching rectangles of one feature lie on different masks.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>MaskSolution</code>, whose <code>objective</code> is the weighted sum of conflicts and stitches:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>masks</code></td>
+<td><code>dict</code></td>
+<td>Mask of each feature, or the list of masks of its rectangles.</td>
+</tr>
+<tr>
+<td><code>conflicts</code></td>
+<td><code>list[tuple]</code></td>
+<td>Pairs of features that still conflict.</td>
+</tr>
+<tr>
+<td><code>stitches</code></td>
+<td><code>int</code></td>
+<td>Number of stitches.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">LithographyMaskDecomposition</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">LithographyMaskDecomposition</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="s2">"b"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="s2">"c"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">10</span><span class="p">,</span> <span class="mi">8</span><span class="p">)},</span> <span class="n">min_spacing</span><span class="o">=</span><span class="mi">2</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">conflicts</span><span class="p">)</span>  <span class="c1"># []</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">stitches</span><span class="p">)</span>  <span class="c1"># 0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 0.0</span>
+</code></pre></div>
+<h4 id="method-from_graph">Method: <code>from_graph</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">LithographyMaskDecomposition.from_graph(
+    conflicts,
+    stitches=(),
+    *,
+    masks=2,
+    conflict_weight=1.0,
+    stitch_weight=0.1,
+)
+</code></pre></div>
+<p>Class method that builds the problem from a conflict graph. <code>conflicts</code> and <code>stitches</code> list pairs <code>(u, v)</code> or <code>(u, v, weight)</code> of layout fragments. The non-negative <code>weight</code> multiplies <code>conflict_weight</code> or <code>stitch_weight</code> and defaults to 1. Fragments joined by stitches form one feature, labelled by the fragment that appears first in the input.</p>
+<h3 id="class-netlistpartitioning">Class: <code>NetlistPartitioning</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">NetlistPartitioning(
+    nets,
+    parts=2,
+    *,
+    net_weights=None,
+    cell_resources=None,
+    capacities=None,
+    imbalance=0.0,
+    fixed=None,
+    objective='cut',
+)
+</code></pre></div>
+<p>Divide the cells of a netlist into parts within resource limits so that few nets connect different parts.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>nets</code></td>
+<td>mapping or sequence</td>
+<td>Cells of each net. Mapping keys become the net labels, and positions are used otherwise.</td>
+</tr>
+<tr>
+<td><code>parts</code></td>
+<td><code>int</code></td>
+<td>Number of parts <span class="arithmatex">\(k\)</span>, at least 2.</td>
+</tr>
+<tr>
+<td><code>net_weights</code></td>
+<td>mapping, one value per net, or <code>None</code></td>
+<td>Non-negative weight of each net. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>cell_resources</code></td>
+<td>mapping or <code>None</code></td>
+<td>Cell to its non-negative resource use, as a number or a vector. Cells not listed use nothing. <code>None</code> counts each cell as 1.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>number, one value per resource, parts × resources array, or <code>None</code></td>
+<td>Non-negative capacity of each part. <code>inf</code> is unlimited. <code>None</code> applies the balance limits below.</td>
+</tr>
+<tr>
+<td><code>imbalance</code></td>
+<td><code>float</code></td>
+<td>Non-negative tolerance <span class="arithmatex">\(\epsilon\)</span>, used when <code>capacities</code> is <code>None</code>.</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Cell to its required part, from 0.</td>
+</tr>
+<tr>
+<td><code>objective</code></td>
+<td><code>str</code></td>
+<td><code>"cut"</code> adds the weight of every net that spans more than one part. <code>"connectivity"</code> adds the weight multiplied by the number of parts spanned minus one.</td>
+</tr>
+</tbody>
+</table>
+<p>Without <code>capacities</code>, each part holds at most <span class="arithmatex">\((1+\epsilon)\lceil W/k\rceil\)</span> of a resource whose uses are all integers with total <span class="arithmatex">\(W\)</span>, and at most <span class="arithmatex">\((1+\epsilon)W/k\)</span> of any other resource.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>HUBO</code>, <code>ISING</code>. The QUBO, HUBO, and ISING formulations require integer resource use.</p>
+<p>Returns <code>NetlistPartitionSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>partition</code></td>
+<td><code>dict</code></td>
+<td>Part of each cell.</td>
+</tr>
+<tr>
+<td><code>cut_nets</code></td>
+<td><code>list</code></td>
+<td>Nets that span more than one part.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetlistPartitioning</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">NetlistPartitioning</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"n1"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">],</span> <span class="s2">"n2"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">],</span> <span class="s2">"n3"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"c"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">],</span> <span class="s2">"n4"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"a"</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">]},</span> <span class="n">parts</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+    <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">partition</span><span class="p">)</span>  <span class="c1"># {'a': 0, 'b': 0, 'c': 1, 'd': 1}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">cut_nets</span><span class="p">)</span>  <span class="c1"># ['n2', 'n4']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h2 id="computing-and-software">Computing and software</h2>
+<h3 id="class-capacitatedresourceassignment">Class: <code>CapacitatedResourceAssignment</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">CapacitatedResourceAssignment(tasks, resources, costs, requirements, capacities)
+</code></pre></div>
+<p>Assign every task to one resource at minimum cost within the capacity of each resource. The mathematical model is that of <a href="api-templates.html#class-generalizedassignment"><code>GeneralizedAssignment</code></a>, with labelled tasks and resources.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>tasks</code>, <code>resources</code></td>
+<td><code>int</code> or iterable of distinct labels</td>
+<td>A number is equivalent to the labels from 0 to that number minus one.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>resources × tasks array</td>
+<td>Cost of the task on the resource. <code>inf</code> or <code>nan</code> forbids the pair.</td>
+</tr>
+<tr>
+<td><code>requirements</code></td>
+<td>array</td>
+<td>Non-negative capacity used by each task. Accepted shapes are resources × tasks, resources × tasks × dimensions, one value per task, and tasks × dimensions. The last two apply to every resource.</td>
+</tr>
+<tr>
+<td><code>capacities</code></td>
+<td>one value per resource, or resources × dimensions array</td>
+<td>Non-negative capacity of each resource.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>ResourceAssignmentSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>assignment</code></td>
+<td><code>dict</code></td>
+<td>Resource of each task.</td>
+</tr>
+<tr>
+<td><code>loads</code></td>
+<td><code>dict[resource, list[float]]</code></td>
+<td>Capacity used on each resource, by dimension.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">CapacitatedResourceAssignment</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">CapacitatedResourceAssignment</span><span class="p">(</span>
+    <span class="n">tasks</span><span class="o">=</span><span class="p">[</span><span class="s2">"etl"</span><span class="p">,</span> <span class="s2">"train"</span><span class="p">,</span> <span class="s2">"report"</span><span class="p">],</span>
+    <span class="n">resources</span><span class="o">=</span><span class="p">[</span><span class="s2">"node-1"</span><span class="p">,</span> <span class="s2">"node-2"</span><span class="p">],</span>
+    <span class="n">costs</span><span class="o">=</span><span class="p">[[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">9</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">,</span> <span class="mi">4</span><span class="p">]],</span>
+    <span class="n">requirements</span><span class="o">=</span><span class="p">[[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">4</span><span class="p">],</span> <span class="p">[</span><span class="mi">6</span><span class="p">,</span> <span class="mi">16</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]],</span>  <span class="c1"># CPU and memory of each task</span>
+    <span class="n">capacities</span><span class="o">=</span><span class="p">[[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">8</span><span class="p">],</span> <span class="p">[</span><span class="mi">8</span><span class="p">,</span> <span class="mi">16</span><span class="p">]],</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">assignment</span><span class="p">)</span>  <span class="c1"># {'etl': 'node-1', 'train': 'node-2', 'report': 'node-1'}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">loads</span><span class="p">)</span>  <span class="c1"># {'node-1': [3.0, 6.0], 'node-2': [6.0, 16.0]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 13.0</span>
+</code></pre></div>
+<h3 id="class-computeworkloadconsolidation">Class: <code>ComputeWorkloadConsolidation</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ComputeWorkloadConsolidation(
+    workloads,
+    hosts,
+    *,
+    affinity=None,
+    anti_affinity=None,
+    spread=None,
+    max_migrations=None,
+)
+</code></pre></div>
+<p>Place virtual machines, containers, or jobs on hosts at minimum power and migration cost.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>workloads</code></td>
+<td>mapping</td>
+<td>Workload to its demand or to a mapping of workload fields.</td>
+</tr>
+<tr>
+<td><code>hosts</code></td>
+<td>mapping</td>
+<td>Host to its capacity or to a mapping of host fields. At least one host is required.</td>
+</tr>
+<tr>
+<td><code>affinity</code></td>
+<td>iterable of workload groups or <code>None</code></td>
+<td>Each group must run on one host.</td>
+</tr>
+<tr>
+<td><code>anti_affinity</code></td>
+<td>iterable of workload groups or <code>None</code></td>
+<td>The members of each group must run on different hosts.</td>
+</tr>
+<tr>
+<td><code>spread</code></td>
+<td>iterable of workload groups or <code>None</code></td>
+<td>The members of each group must run in different fault domains.</td>
+</tr>
+<tr>
+<td><code>max_migrations</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Largest number of workloads that may leave their current host.</td>
+</tr>
+</tbody>
+</table>
+<p>Workload fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>demand</code></td>
+<td>0</td>
+<td>Non-negative amount, or a mapping from resource to amount.</td>
+</tr>
+<tr>
+<td><code>host</code></td>
+<td>none</td>
+<td>Current host.</td>
+</tr>
+<tr>
+<td><code>migration_cost</code></td>
+<td>0</td>
+<td>Non-negative cost of moving the workload away from its current host.</td>
+</tr>
+<tr>
+<td><code>hosts</code></td>
+<td>all</td>
+<td>Hosts on which the workload may run.</td>
+</tr>
+</tbody>
+</table>
+<p>Host fields:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Default</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>capacity</code></td>
+<td>unlimited</td>
+<td>Amount, or a mapping from resource to amount. Resources not listed are unlimited.</td>
+</tr>
+<tr>
+<td><code>active_cost</code></td>
+<td>0</td>
+<td>Cost of keeping the host powered on, such as idle power.</td>
+</tr>
+<tr>
+<td><code>unit_costs</code></td>
+<td>0</td>
+<td>Non-negative cost per unit of resource used, as one value or a mapping from resource to cost.</td>
+</tr>
+<tr>
+<td><code>max_utilization</code></td>
+<td>1</td>
+<td>Usable fraction of the capacity, from 0 to 1.</td>
+</tr>
+<tr>
+<td><code>domain</code></td>
+<td>the host itself</td>
+<td>Fault domain, such as a rack or an availability zone.</td>
+</tr>
+<tr>
+<td><code>always_on</code></td>
+<td><code>False</code></td>
+<td><code>True</code> keeps the host powered on without workloads.</td>
+</tr>
+</tbody>
+</table>
+<p>Demands and capacities must either all be numbers or all be mappings. A workload that fits on none of its permitted hosts raises <code>ValueError</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>ConsolidationSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>placement</code></td>
+<td><code>dict</code></td>
+<td>Host of each workload.</td>
+</tr>
+<tr>
+<td><code>active</code></td>
+<td><code>list</code></td>
+<td>Hosts that are powered on.</td>
+</tr>
+<tr>
+<td><code>migrations</code></td>
+<td><code>list</code></td>
+<td>Workloads moved away from their current host.</td>
+</tr>
+<tr>
+<td><code>utilization</code></td>
+<td><code>dict</code></td>
+<td>Fraction of the full capacity used on each active host: a mapping from resource to fraction, or one number when demands are numbers. Unlimited resources report 0.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">ComputeWorkloadConsolidation</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">ComputeWorkloadConsolidation</span><span class="p">(</span>
+    <span class="n">workloads</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"web"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"demand"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cpu"</span><span class="p">:</span> <span class="mi">4</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">:</span> <span class="mi">8</span><span class="p">},</span> <span class="s2">"host"</span><span class="p">:</span> <span class="s2">"h1"</span><span class="p">,</span> <span class="s2">"migration_cost"</span><span class="p">:</span> <span class="mi">5</span><span class="p">},</span>
+        <span class="s2">"db"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"demand"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cpu"</span><span class="p">:</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">:</span> <span class="mi">32</span><span class="p">},</span> <span class="s2">"host"</span><span class="p">:</span> <span class="s2">"h2"</span><span class="p">,</span> <span class="s2">"migration_cost"</span><span class="p">:</span> <span class="mi">20</span><span class="p">},</span>
+        <span class="s2">"cache"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"demand"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cpu"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">:</span> <span class="mi">16</span><span class="p">},</span> <span class="s2">"host"</span><span class="p">:</span> <span class="s2">"h1"</span><span class="p">,</span> <span class="s2">"migration_cost"</span><span class="p">:</span> <span class="mi">5</span><span class="p">},</span>
+    <span class="p">},</span>
+    <span class="n">hosts</span><span class="o">=</span><span class="p">{</span>
+        <span class="s2">"h1"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"capacity"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cpu"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">:</span> <span class="mi">64</span><span class="p">},</span> <span class="s2">"active_cost"</span><span class="p">:</span> <span class="mi">100</span><span class="p">},</span>
+        <span class="s2">"h2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"capacity"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"cpu"</span><span class="p">:</span> <span class="mi">16</span><span class="p">,</span> <span class="s2">"memory"</span><span class="p">:</span> <span class="mi">64</span><span class="p">},</span> <span class="s2">"active_cost"</span><span class="p">:</span> <span class="mi">100</span><span class="p">},</span>
+    <span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">placement</span><span class="p">)</span>  <span class="c1"># {'web': 'h2', 'db': 'h2', 'cache': 'h2'}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">active</span><span class="p">)</span>  <span class="c1"># ['h2']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">migrations</span><span class="p">)</span>  <span class="c1"># ['web', 'cache']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 110.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_4">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(placement, powered=(), result=None)
+</code></pre></div>
+<p><code>placement</code> gives the position of the host in <code>hosts</code> for each workload in input order, or -1 for a workload without a host. <code>powered</code> lists the positions of additional hosts that are powered on without workloads.</p>
+<h3 id="class-dependencyconfigurationoptimization">Class: <code>DependencyConfigurationOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">DependencyConfigurationOptimization(
+    packages,
+    *,
+    depends=None,
+    conflicts=None,
+    install=None,
+    remove=None,
+    installed=None,
+    criteria=None,
+)
+</code></pre></div>
+<p>Select package versions, or product features and options, that satisfy all dependencies, conflicts, and requests at minimum weighted cost. At most one version of each package is selected.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>packages</code></td>
+<td>mapping</td>
+<td>Package to its versions, oldest first, as a list or as a mapping from version to its non-negative cost.</td>
+</tr>
+<tr>
+<td><code>depends</code></td>
+<td>iterable or <code>None</code></td>
+<td>Rules <code>(spec, alternatives)</code>: if <code>spec</code> is selected, at least one alternative must be. <code>alternatives</code> is one spec or a list of specs.</td>
+</tr>
+<tr>
+<td><code>conflicts</code></td>
+<td>iterable or <code>None</code></td>
+<td>Pairs of specs that cannot be selected together.</td>
+</tr>
+<tr>
+<td><code>install</code></td>
+<td>iterable or <code>None</code></td>
+<td>Specs that must be selected.</td>
+</tr>
+<tr>
+<td><code>remove</code></td>
+<td>iterable or <code>None</code></td>
+<td>Specs that must not be selected.</td>
+</tr>
+<tr>
+<td><code>installed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Package to its current version.</td>
+</tr>
+<tr>
+<td><code>criteria</code></td>
+<td>mapping or <code>None</code></td>
+<td>Non-negative weights of the criteria in the table below.</td>
+</tr>
+</tbody>
+</table>
+<p>A spec is a package name, which means any version, a pair <code>(package, version)</code>, or a pair <code>(package, [versions])</code>. Unknown packages and versions raise <code>ValueError</code> in <code>install</code> and <code>installed</code>. In <code>depends</code>, <code>conflicts</code>, and <code>remove</code> they match nothing, so a dependency on an unknown package cannot be satisfied.</p>
+<table>
+<thead>
+<tr>
+<th>Criterion</th>
+<th>Default weight</th>
+<th>Counted for</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>removed</code></td>
+<td>1</td>
+<td>Each installed package that is not selected</td>
+</tr>
+<tr>
+<td><code>changed</code></td>
+<td>1</td>
+<td>Each installed package selected in another version</td>
+</tr>
+<tr>
+<td><code>new</code></td>
+<td>0</td>
+<td>Each selected package that was not installed</td>
+</tr>
+<tr>
+<td><code>outdated</code></td>
+<td>0</td>
+<td>Each selected package that is not at its latest version</td>
+</tr>
+</tbody>
+</table>
+<p>Version costs are added with weight 1.</p>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>.</p>
+<p>Returns <code>DependencySolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>configuration</code></td>
+<td><code>dict</code></td>
+<td>Selected version of each selected package.</td>
+</tr>
+<tr>
+<td><code>removed</code></td>
+<td><code>list</code></td>
+<td>Installed packages that are not selected.</td>
+</tr>
+<tr>
+<td><code>changed</code></td>
+<td><code>list</code></td>
+<td>Installed packages selected in another version.</td>
+</tr>
+<tr>
+<td><code>new</code></td>
+<td><code>list</code></td>
+<td>Selected packages that were not installed.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">DependencyConfigurationOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">DependencyConfigurationOptimization</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"app"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span> <span class="s2">"lib"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">],</span> <span class="s2">"ssl"</span><span class="p">:</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">2</span><span class="p">]},</span>
+    <span class="n">depends</span><span class="o">=</span><span class="p">[((</span><span class="s2">"app"</span><span class="p">,</span> <span class="mi">2</span><span class="p">),</span> <span class="p">[(</span><span class="s2">"lib"</span><span class="p">,</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">])]),</span> <span class="p">(</span><span class="s2">"lib"</span><span class="p">,</span> <span class="p">[</span><span class="s2">"ssl"</span><span class="p">])],</span>
+    <span class="n">conflicts</span><span class="o">=</span><span class="p">[((</span><span class="s2">"lib"</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="p">(</span><span class="s2">"ssl"</span><span class="p">,</span> <span class="mi">1</span><span class="p">))],</span>
+    <span class="n">install</span><span class="o">=</span><span class="p">[(</span><span class="s2">"app"</span><span class="p">,</span> <span class="mi">2</span><span class="p">)],</span>
+    <span class="n">installed</span><span class="o">=</span><span class="p">{</span><span class="s2">"app"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"lib"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"ssl"</span><span class="p">:</span> <span class="mi">1</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">configuration</span><span class="p">)</span>  <span class="c1"># {'app': 2, 'lib': 2, 'ssl': 1}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">changed</span><span class="p">)</span>  <span class="c1"># ['app', 'lib']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_5">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(configuration, result=None, duplicates=0)
+</code></pre></div>
+<p><code>configuration</code> maps each selected package to its version. Unknown entries raise <code>KeyError</code>. A nonzero <code>duplicates</code> adds a violation stating that this number of packages has several versions selected.</p>
+<h3 id="class-registerallocation">Class: <code>RegisterAllocation</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">RegisterAllocation(
+    registers,
+    *,
+    live_ranges=None,
+    interference=None,
+    spill_costs=None,
+    moves=None,
+    allowed=None,
+    precolored=None,
+)
+</code></pre></div>
+<p>Assign program variables to processor registers so that variables live at the same time never share one. Variables without a register are spilled to memory. The objective is the total spill cost plus the weight of the register moves that remain.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>registers</code></td>
+<td><code>int</code> or iterable of distinct names</td>
+<td>Number of registers, numbered from 0, or their names.</td>
+</tr>
+<tr>
+<td><code>live_ranges</code></td>
+<td>mapping or <code>None</code></td>
+<td>Variable to one interval <code>(start, end)</code> or a list of intervals. The end is exclusive. Variables with overlapping intervals interfere.</td>
+</tr>
+<tr>
+<td><code>interference</code></td>
+<td>iterable of pairs or <code>None</code></td>
+<td>Additional pairs of variables that may not share a register.</td>
+</tr>
+<tr>
+<td><code>spill_costs</code></td>
+<td>mapping or <code>None</code></td>
+<td>Variable to its non-negative spill cost. <code>inf</code> requires a register. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>moves</code></td>
+<td>iterable or <code>None</code></td>
+<td>Copies <code>(a, b)</code> or <code>(a, b, weight)</code>. The non-negative weight, 1 by default, is saved when both variables share a register.</td>
+</tr>
+<tr>
+<td><code>allowed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Variable to the registers it may use.</td>
+</tr>
+<tr>
+<td><code>precolored</code></td>
+<td>mapping or <code>None</code></td>
+<td>Variable to its required register.</td>
+</tr>
+</tbody>
+</table>
+<p>The variables are all names that appear in the arguments other than <code>registers</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>AllocationSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>registers</code></td>
+<td><code>dict</code></td>
+<td>Register of each variable that has one.</td>
+</tr>
+<tr>
+<td><code>spilled</code></td>
+<td><code>list</code></td>
+<td>Variables kept in memory.</td>
+</tr>
+<tr>
+<td><code>coalesced</code></td>
+<td><code>list[tuple]</code></td>
+<td>Moves whose two variables share a register.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">RegisterAllocation</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">RegisterAllocation</span><span class="p">(</span>
+    <span class="mi">2</span><span class="p">,</span>
+    <span class="n">live_ranges</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="p">(</span><span class="mi">0</span><span class="p">,</span> <span class="mi">4</span><span class="p">),</span> <span class="s2">"b"</span><span class="p">:</span> <span class="p">(</span><span class="mi">1</span><span class="p">,</span> <span class="mi">5</span><span class="p">),</span> <span class="s2">"c"</span><span class="p">:</span> <span class="p">(</span><span class="mi">2</span><span class="p">,</span> <span class="mi">3</span><span class="p">),</span> <span class="s2">"d"</span><span class="p">:</span> <span class="p">(</span><span class="mi">5</span><span class="p">,</span> <span class="mi">8</span><span class="p">)},</span>
+    <span class="n">spill_costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">10</span><span class="p">,</span> <span class="s2">"b"</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span> <span class="s2">"c"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">:</span> <span class="mi">6</span><span class="p">},</span>
+    <span class="n">moves</span><span class="o">=</span><span class="p">[(</span><span class="s2">"b"</span><span class="p">,</span> <span class="s2">"d"</span><span class="p">)],</span>
+    <span class="n">precolored</span><span class="o">=</span><span class="p">{</span><span class="s2">"a"</span><span class="p">:</span> <span class="mi">0</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">registers</span><span class="p">)</span>  <span class="c1"># {'a': 0, 'b': 1, 'd': 1}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">spilled</span><span class="p">)</span>  <span class="c1"># ['c']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">coalesced</span><span class="p">)</span>  <span class="c1"># [('b', 'd')]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 2.0</span>
+</code></pre></div>
+<h4 id="method-evaluate_6">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(registers, result=None, violations=())
+</code></pre></div>
+<p><code>registers</code> maps variables to registers, and variables left out are spilled. Unknown names raise <code>KeyError</code>. <code>violations</code> supplies messages to place before those the method finds.</p>
+<h2 id="communications-and-networks">Communications and networks</h2>
+<h3 id="class-errorcorrectiondecoding">Class: <code>ErrorCorrectionDecoding</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ErrorCorrectionDecoding(
+    parity_check,
+    *,
+    llr=None,
+    received=None,
+    error_rate=None,
+    noise_variance=None,
+    syndrome=None,
+)
+</code></pre></div>
+<p>Find the most likely codeword of a binary linear code, or the most likely error pattern for a syndrome.</p>
+<div class="arithmatex">\[
+\min_{x\in\{0,1\}^n}\ \sum_i L_i x_i,\qquad Hx\equiv s\pmod 2,\qquad L_i=\ln\frac{P(x_i=0)}{P(x_i=1)}
+\]</div>
+<p>Decoding a codeword uses <span class="arithmatex">\(s=0\)</span>. The arguments select the source of the log-likelihood ratios <span class="arithmatex">\(L_i\)</span>:</p>
+<table>
+<thead>
+<tr>
+<th>Arguments</th>
+<th>Decodes</th>
+<th>Log-likelihood ratios</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>llr</code></td>
+<td>Codeword</td>
+<td>The values supplied</td>
+</tr>
+<tr>
+<td><code>received</code>, <code>error_rate</code></td>
+<td>Codeword</td>
+<td>Received bits 0 or 1 from a binary symmetric channel</td>
+</tr>
+<tr>
+<td><code>received</code>, <code>noise_variance</code></td>
+<td>Codeword</td>
+<td>Received real values from an additive white Gaussian noise channel, with bit 0 sent as <span class="arithmatex">\(+1\)</span> and bit 1 as <span class="arithmatex">\(-1\)</span></td>
+</tr>
+<tr>
+<td><code>syndrome</code>, <code>error_rate</code></td>
+<td>Error pattern</td>
+<td>Error probability of each bit</td>
+</tr>
+<tr>
+<td><code>syndrome</code>, <code>llr</code></td>
+<td>Error pattern</td>
+<td>The values supplied</td>
+</tr>
+<tr>
+<td><code>syndrome</code></td>
+<td>Error pattern</td>
+<td>All equal, which finds the pattern with the fewest errors</td>
+</tr>
+</tbody>
+</table>
+<p>Other combinations raise <code>ValueError</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>parity_check</code></td>
+<td>checks × bits array or SciPy sparse matrix</td>
+<td>Parity-check matrix <span class="arithmatex">\(H\)</span> with entries 0 and 1.</td>
+</tr>
+<tr>
+<td><code>llr</code></td>
+<td>one value per bit</td>
+<td><code>inf</code> fixes the bit to 0 and <code>-inf</code> fixes it to 1.</td>
+</tr>
+<tr>
+<td><code>received</code></td>
+<td>one value per bit</td>
+<td>Channel output.</td>
+</tr>
+<tr>
+<td><code>error_rate</code></td>
+<td>number or one value per bit</td>
+<td>Probability from 0 to 1.</td>
+</tr>
+<tr>
+<td><code>noise_variance</code></td>
+<td><code>float</code></td>
+<td>Positive noise variance.</td>
+</tr>
+<tr>
+<td><code>syndrome</code></td>
+<td>one bit per check</td>
+<td>Parities <span class="arithmatex">\(s\)</span>.</td>
+</tr>
+</tbody>
+</table>
+<p>If no bit pattern satisfies the parity checks together with the fixed bits, the constructor raises <code>ValueError</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>.</p>
+<p>Returns <code>DecodingSolution</code>, whose <code>objective</code> is the sum of <span class="arithmatex">\(L_i\)</span> over the bits equal to 1, leaving out infinite values:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>bits</code></td>
+<td><code>list[int]</code></td>
+<td>Codeword or error pattern.</td>
+</tr>
+<tr>
+<td><code>unsatisfied</code></td>
+<td><code>list[int]</code></td>
+<td>Indices of the parity checks that fail.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">ErrorCorrectionDecoding</span>
+
+<span class="n">hamming</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">]]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">ErrorCorrectionDecoding</span><span class="p">(</span><span class="n">hamming</span><span class="p">,</span> <span class="n">received</span><span class="o">=</span><span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="n">error_rate</span><span class="o">=</span><span class="mf">0.05</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span>  <span class="c1"># [1, 1, 1, 0, 0, 0, 0]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">unsatisfied</span><span class="p">)</span>  <span class="c1"># []</span>
+</code></pre></div>
+<h3 id="class-mimodetection">Class: <code>MIMODetection</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MIMODetection(channel, received, modulation='QPSK', *, scale=None)
+</code></pre></div>
+<p>Detect the symbols sent over a multiple-input multiple-output (MIMO) channel by maximum likelihood.</p>
+<div class="arithmatex">\[
+\min_{s\in\mathcal{S}^{n}}\ \lVert y-Hs\rVert_2^2
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>channel</code></td>
+<td>receive × transmit array</td>
+<td>Finite real or complex channel matrix <span class="arithmatex">\(H\)</span>. A one-dimensional array describes one transmit stream.</td>
+</tr>
+<tr>
+<td><code>received</code></td>
+<td>one value per receive antenna</td>
+<td>Finite real or complex vector <span class="arithmatex">\(y\)</span>.</td>
+</tr>
+<tr>
+<td><code>modulation</code></td>
+<td><code>str</code> or <code>int</code></td>
+<td><code>"BPSK"</code>, <code>"QPSK"</code>, <code>"16QAM"</code>, <code>"64QAM"</code>, <code>"256QAM"</code>, or <code>"1024QAM"</code>, with case and hyphens ignored, or the order of a square QAM constellation with a power-of-two side. Order 2 is BPSK.</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Positive factor <span class="arithmatex">\(a\)</span> of the constellation points <span class="arithmatex">\(a(\pm1,\pm3,\dots)\)</span> on each axis. <code>None</code> gives the constellation unit average energy.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>ISING</code>, <code>QUBO</code>, <code>HUBO</code>.</p>
+<p>Returns <code>DetectionSolution</code>, whose <code>objective</code> is the squared residual:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>symbols</code></td>
+<td><code>list[complex]</code></td>
+<td>Detected symbol of each transmit stream.</td>
+</tr>
+<tr>
+<td><code>bits</code></td>
+<td><code>list[tuple[int, ...]]</code></td>
+<td>Gray-coded bits of each symbol: in-phase bits, then quadrature bits, most significant first.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MIMODetection</span>
+
+<span class="n">channel</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">1</span> <span class="o">+</span> <span class="mf">0.5</span><span class="n">j</span><span class="p">,</span> <span class="mf">0.2</span> <span class="o">-</span> <span class="mf">0.1</span><span class="n">j</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.3</span> <span class="o">+</span> <span class="mf">0.2</span><span class="n">j</span><span class="p">,</span> <span class="mf">0.9</span> <span class="o">-</span> <span class="mf">0.4</span><span class="n">j</span><span class="p">]]</span>
+<span class="n">received</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.6</span> <span class="o">-</span> <span class="mf">0.3</span><span class="n">j</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.4</span> <span class="o">+</span> <span class="mf">1.1</span><span class="n">j</span><span class="p">]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MIMODetection</span><span class="p">(</span><span class="n">channel</span><span class="p">,</span> <span class="n">received</span><span class="p">,</span> <span class="n">modulation</span><span class="o">=</span><span class="s2">"QPSK"</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">bits</span><span class="p">)</span>  <span class="c1"># [(1, 0), (0, 1)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>  <span class="c1"># 0.400446</span>
+</code></pre></div>
+<h3 id="class-networkmonitorplacement">Class: <code>NetworkMonitorPlacement</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">NetworkMonitorPlacement(
+    graph,
+    *,
+    flows=None,
+    volumes=None,
+    costs=None,
+    candidates=None,
+    budget=None,
+)
+</code></pre></div>
+<p>Place monitors on network nodes to observe all traffic at minimum cost, or as much traffic as a budget allows. A monitor observes every link at its node. With <code>flows</code>, it observes every flow whose path passes through its node.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>graph</code></td>
+<td><a href="api-templates.html#graph-inputs">graph</a></td>
+<td>Edge weights are the traffic volumes of the links, unless <code>volumes</code> is given.</td>
+</tr>
+<tr>
+<td><code>flows</code></td>
+<td>mapping or sequence of node paths, or <code>None</code></td>
+<td>Flows to observe in place of links. Mapping keys become the flow labels, and positions are used otherwise.</td>
+</tr>
+<tr>
+<td><code>volumes</code></td>
+<td>one value per link or flow, mapping from flow to value, or <code>None</code></td>
+<td>Non-negative volumes. A flow without a value has volume 1.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping or <code>None</code></td>
+<td>Node to its non-negative monitor cost. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>candidates</code></td>
+<td>iterable of nodes or <code>None</code></td>
+<td>Nodes that may host a monitor. <code>None</code> allows all.</td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative limit on the total monitor cost.</td>
+</tr>
+</tbody>
+</table>
+<p>Without <code>budget</code>, every link or flow must be observed and the monitor cost is minimized. A link or flow that no candidate can observe raises <code>ValueError</code>. With <code>budget</code>, the observed volume is maximized.</p>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>. The HUBO formulation accepts at most 20 candidates per flow.</p>
+<p>Returns <code>MonitorSolution</code>, whose <code>objective</code> is the monitor cost, or the observed volume with <code>budget</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>monitors</code></td>
+<td><code>list</code></td>
+<td>Nodes that host a monitor.</td>
+</tr>
+<tr>
+<td><code>unmonitored</code></td>
+<td><code>list</code></td>
+<td>Links or flows that are not observed.</td>
+</tr>
+<tr>
+<td><code>monitored_volume</code></td>
+<td><code>float</code></td>
+<td>Observed volume.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">NetworkMonitorPlacement</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">NetworkMonitorPlacement</span><span class="p">(</span>
+    <span class="p">[(</span><span class="s2">"r1"</span><span class="p">,</span> <span class="s2">"r2"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"r2"</span><span class="p">,</span> <span class="s2">"r3"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"r3"</span><span class="p">,</span> <span class="s2">"r4"</span><span class="p">),</span> <span class="p">(</span><span class="s2">"r2"</span><span class="p">,</span> <span class="s2">"r4"</span><span class="p">)],</span> <span class="n">costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"r1"</span><span class="p">:</span> <span class="mi">1</span><span class="p">,</span> <span class="s2">"r2"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"r3"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"r4"</span><span class="p">:</span> <span class="mi">1</span><span class="p">}</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">monitors</span><span class="p">)</span>  <span class="c1"># ['r2', 'r4']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">monitored_volume</span><span class="p">)</span>  <span class="c1"># 4.0</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 3.0</span>
+</code></pre></div>
+<h3 id="class-wirelessspatialreuse">Class: <code>WirelessSpatialReuse</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">WirelessSpatialReuse(
+    weights,
+    *,
+    conflicts=None,
+    gains=None,
+    noise=None,
+    sinr_threshold=None,
+    powers=1.0,
+    power_control=False,
+    channels=1,
+)
+</code></pre></div>
+<p>Choose the links that transmit at the same time, and their channels, to maximize the total weight of the active links.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>weights</code></td>
+<td>one value per link</td>
+<td>Weight of the link, such as its rate or queue length.</td>
+</tr>
+<tr>
+<td><code>conflicts</code></td>
+<td>iterable of index pairs or <code>None</code></td>
+<td>Links that cannot use the same channel.</td>
+</tr>
+<tr>
+<td><code>gains</code></td>
+<td>links × links array or <code>None</code></td>
+<td>Non-negative channel gain <span class="arithmatex">\(G_{kl}\)</span> from the transmitter of link <span class="arithmatex">\(k\)</span> to the receiver of link <span class="arithmatex">\(l\)</span>. Enables the interference model below.</td>
+</tr>
+<tr>
+<td><code>noise</code></td>
+<td><code>float</code></td>
+<td>Non-negative noise power <span class="arithmatex">\(N\)</span>. Required with <code>gains</code>.</td>
+</tr>
+<tr>
+<td><code>sinr_threshold</code></td>
+<td><code>float</code></td>
+<td>Non-negative threshold <span class="arithmatex">\(\gamma\)</span>. Required with <code>gains</code>.</td>
+</tr>
+<tr>
+<td><code>powers</code></td>
+<td>number or one value per link</td>
+<td>Non-negative transmit power <span class="arithmatex">\(P_l\)</span>.</td>
+</tr>
+<tr>
+<td><code>power_control</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> lets the solver choose each power from 0 to <code>powers</code>. Requires a positive <code>noise</code> when the threshold is positive.</td>
+</tr>
+<tr>
+<td><code>channels</code></td>
+<td><code>int</code></td>
+<td>Number of orthogonal channels, at least 1. A link uses at most one.</td>
+</tr>
+</tbody>
+</table>
+<p>With <code>gains</code>, every active link must reach the signal-to-interference-plus-noise ratio <span class="arithmatex">\(\gamma\)</span> on its channel:</p>
+<div class="arithmatex">\[
+\frac{G_{ll}P_l}{N+\sum_{k\ne l}G_{kl}P_k}\ge\gamma
+\]</div>
+<p><code>conflicts</code> and <code>gains</code> may be combined.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>. The QUBO, HUBO, and ISING formulations do not accept <code>gains</code>.</p>
+<p>Returns <code>SpatialReuseSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>active</code></td>
+<td><code>dict[int, int]</code></td>
+<td>Channel of each active link.</td>
+</tr>
+<tr>
+<td><code>powers</code></td>
+<td><code>dict[int, float]</code></td>
+<td>Transmit power of each active link. Empty without <code>gains</code>.</td>
+</tr>
+<tr>
+<td><code>sinr</code></td>
+<td><code>dict[int, float]</code></td>
+<td>Ratio reached by each active link. Empty without <code>gains</code>.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">WirelessSpatialReuse</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">WirelessSpatialReuse</span><span class="p">(</span>
+    <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">3</span><span class="p">,</span> <span class="mi">2</span><span class="p">],</span>
+    <span class="n">gains</span><span class="o">=</span><span class="p">[[</span><span class="mi">100</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">30</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">100</span><span class="p">,</span> <span class="mi">30</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">5</span><span class="p">,</span> <span class="mi">30</span><span class="p">,</span> <span class="mi">100</span><span class="p">]],</span>
+    <span class="n">noise</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+    <span class="n">sinr_threshold</span><span class="o">=</span><span class="mi">5</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">active</span><span class="p">)</span>  <span class="c1"># {0: 0, 2: 0}</span>
+<span class="nb">print</span><span class="p">({</span><span class="n">link</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="nb">float</span><span class="p">(</span><span class="n">value</span><span class="p">),</span> <span class="mi">3</span><span class="p">)</span> <span class="k">for</span> <span class="n">link</span><span class="p">,</span> <span class="n">value</span> <span class="ow">in</span> <span class="n">solution</span><span class="o">.</span><span class="n">sinr</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>  <span class="c1"># {0: 16.667, 2: 16.667}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 7.0</span>
+</code></pre></div>
+<h2 id="sensing-and-tracking">Sensing and tracking</h2>
+<h3 id="class-geometriccorrespondenceselection">Class: <code>GeometricCorrespondenceSelection</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">GeometricCorrespondenceSelection(
+    source,
+    target,
+    noise_bound,
+    *,
+    correspondences=None,
+    scale=1.0,
+    one_to_one=True,
+)
+</code></pre></div>
+<p>Select the largest set of mutually consistent point matches between two point sets, and fit the rigid transform that aligns them. Two matches <span class="arithmatex">\((p_a,q_a)\)</span> and <span class="arithmatex">\((p_b,q_b)\)</span> are consistent if</p>
+<div class="arithmatex">\[
+\bigl|\,\lVert q_a-q_b\rVert-\sigma\lVert p_a-p_b\rVert\,\bigr|\le 2\beta(1+\sigma)
+\]</div>
+<p>where <span class="arithmatex">\(\sigma\)</span> is <code>scale</code> and <span class="arithmatex">\(\beta\)</span> is <code>noise_bound</code>.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>source</code>, <code>target</code></td>
+<td>points × 2 or points × 3 array</td>
+<td>Point coordinates, in the same dimension.</td>
+</tr>
+<tr>
+<td><code>noise_bound</code></td>
+<td><code>float</code></td>
+<td>Non-negative bound on the distance of each measured point from its true position.</td>
+</tr>
+<tr>
+<td><code>correspondences</code></td>
+<td>iterable or <code>None</code></td>
+<td>Candidate matches <code>(i, j)</code> or <code>(i, j, weight)</code> between source point <code>i</code> and target point <code>j</code>, with non-negative weights, 1 by default. <code>None</code> pairs the points in order and requires equal numbers of points.</td>
+</tr>
+<tr>
+<td><code>scale</code></td>
+<td><code>float</code></td>
+<td>Positive scale factor of the transform.</td>
+</tr>
+<tr>
+<td><code>one_to_one</code></td>
+<td><code>bool</code></td>
+<td><code>True</code> uses each source point and each target point at most once.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>CorrespondenceSolution</code>, whose <code>objective</code> is the total weight of the selected matches:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>inliers</code></td>
+<td><code>list[tuple[int, int]]</code></td>
+<td>Selected matches <code>(i, j)</code>.</td>
+</tr>
+<tr>
+<td><code>rotation</code></td>
+<td><code>numpy.ndarray</code> or <code>None</code></td>
+<td>Rotation matrix <span class="arithmatex">\(R\)</span>.</td>
+</tr>
+<tr>
+<td><code>translation</code></td>
+<td><code>numpy.ndarray</code> or <code>None</code></td>
+<td>Translation <span class="arithmatex">\(t\)</span>, so that <span class="arithmatex">\(q\approx\sigma Rp+t\)</span>.</td>
+</tr>
+<tr>
+<td><code>rmse</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Root-mean-square distance between the transformed source points and their targets.</td>
+</tr>
+</tbody>
+</table>
+<p>The last three fields are <code>None</code> with fewer than two selected matches.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeometricCorrespondenceSelection</span>
+
+<span class="n">source</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">],</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">],</span> <span class="p">[</span><span class="mi">2</span><span class="p">,</span> <span class="mi">2</span><span class="p">]]</span>
+<span class="n">target</span> <span class="o">=</span> <span class="p">[[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">5</span><span class="p">,</span> <span class="mi">6</span><span class="p">],</span> <span class="p">[</span><span class="mi">4</span><span class="p">,</span> <span class="mi">5</span><span class="p">],</span> <span class="p">[</span><span class="mi">9</span><span class="p">,</span> <span class="mi">9</span><span class="p">]]</span>  <span class="c1"># the first three points rotate by 90 degrees</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">GeometricCorrespondenceSelection</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">noise_bound</span><span class="o">=</span><span class="mf">0.01</span><span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">inliers</span><span class="p">)</span>  <span class="c1"># [(0, 0), (1, 1), (2, 2)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">rotation</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>  <span class="c1"># [[0.0, -1.0], [1.0, 0.0]]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">translation</span><span class="o">.</span><span class="n">round</span><span class="p">(</span><span class="mi">6</span><span class="p">)</span><span class="o">.</span><span class="n">tolist</span><span class="p">())</span>  <span class="c1"># [5.0, 5.0]</span>
+</code></pre></div>
+<h4 id="method-fit">Method: <code>fit</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">fit(source_indices, target_indices)
+</code></pre></div>
+<p>Return <code>(rotation, translation, rmse)</code> of the least-squares rigid transform, at the scale of the problem, that maps the listed source points onto the listed target points. The two lists must be non-empty and of equal length.</p>
+<h3 id="class-measurementassociation">Class: <code>MeasurementAssociation</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MeasurementAssociation(hypotheses, sizes, *, unassigned_costs=0.0)
+</code></pre></div>
+<p>Associate measurements across lists, such as tracks with detections or the detections of several sensors, at minimum total cost. Each measurement belongs to at most one selected hypothesis.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>hypotheses</code></td>
+<td>iterable of <code>(members, cost)</code></td>
+<td><code>members</code> has one entry per list, a measurement index or <code>None</code>. <code>cost</code> is typically a negative log-likelihood ratio and may be negative. If the same members appear twice, the lower cost is used.</td>
+</tr>
+<tr>
+<td><code>sizes</code></td>
+<td>iterable of <code>int</code></td>
+<td>Number of measurements in each list.</td>
+</tr>
+<tr>
+<td><code>unassigned_costs</code></td>
+<td>number, or one entry per list</td>
+<td>Cost of a measurement in no selected hypothesis. Each entry is a number or one value per measurement.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>AssociationSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>associations</code></td>
+<td><code>list[tuple]</code></td>
+<td>Members of each selected hypothesis.</td>
+</tr>
+<tr>
+<td><code>unassigned</code></td>
+<td><code>dict[int, list[int]]</code></td>
+<td>Unassigned measurements of each list.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MeasurementAssociation</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MeasurementAssociation</span><span class="o">.</span><span class="n">from_costs</span><span class="p">(</span>
+    <span class="p">[[</span><span class="mf">1.0</span><span class="p">,</span> <span class="mf">4.0</span><span class="p">,</span> <span class="nb">float</span><span class="p">(</span><span class="s2">"inf"</span><span class="p">)],</span> <span class="p">[</span><span class="mf">3.0</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">,</span> <span class="mf">6.0</span><span class="p">]],</span> <span class="n">miss_costs</span><span class="o">=</span><span class="mf">5.0</span><span class="p">,</span> <span class="n">false_alarm_costs</span><span class="o">=</span><span class="mf">2.0</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">associations</span><span class="p">)</span>  <span class="c1"># [(0, 0), (1, 1)]</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">unassigned</span><span class="p">)</span>  <span class="c1"># {0: [], 1: [2]}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 4.5</span>
+</code></pre></div>
+<h4 id="method-from_costs">Method: <code>from_costs</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MeasurementAssociation.from_costs(costs, *, miss_costs=0.0, false_alarm_costs=0.0)
+</code></pre></div>
+<p>Class method for tracks and measurements. <code>costs</code> is a tracks × measurements array in which <code>inf</code> excludes the pair. <code>miss_costs</code> is the cost of a track without a measurement and <code>false_alarm_costs</code> the cost of a measurement without a track, each a number or one value per track or measurement.</p>
+<h4 id="method-from_tracks">Method: <code>from_tracks</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MeasurementAssociation.from_tracks(
+    predictions,
+    covariances,
+    measurements,
+    *,
+    detection_probability=0.9,
+    clutter_density=1e-3,
+    gate_probability=0.99,
+)
+</code></pre></div>
+<p>Class method that computes the costs from the predicted measurements <span class="arithmatex">\(\hat z_t\)</span> of the tracks and their innovation covariances <span class="arithmatex">\(S_t\)</span>:</p>
+<div class="arithmatex">\[
+c_{tm}=-\ln\frac{P_D\,\mathcal{N}(z_m;\hat z_t,S_t)}{\lambda},\qquad c_t^{\mathrm{miss}}=-\ln(1-P_D)
+\]</div>
+<p>A measurement without a track costs 0.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>predictions</code></td>
+<td>tracks × dimensions array</td>
+<td>Predicted measurements <span class="arithmatex">\(\hat z_t\)</span>.</td>
+</tr>
+<tr>
+<td><code>covariances</code></td>
+<td>tracks × dimensions × dimensions array</td>
+<td>Symmetric positive-definite matrices <span class="arithmatex">\(S_t\)</span>.</td>
+</tr>
+<tr>
+<td><code>measurements</code></td>
+<td>measurements × dimensions array</td>
+<td>Measurements <span class="arithmatex">\(z_m\)</span>.</td>
+</tr>
+<tr>
+<td><code>detection_probability</code></td>
+<td><code>float</code></td>
+<td><span class="arithmatex">\(P_D\)</span>, strictly between 0 and 1.</td>
+</tr>
+<tr>
+<td><code>clutter_density</code></td>
+<td><code>float</code></td>
+<td>Positive density <span class="arithmatex">\(\lambda\)</span> of false alarms per unit of measurement volume.</td>
+</tr>
+<tr>
+<td><code>gate_probability</code></td>
+<td><code>float</code></td>
+<td>Probability in <span class="arithmatex">\((0,1]\)</span> that a true measurement falls inside the chi-square gate. Pairs outside the gate are excluded. 1 disables gating.</td>
+</tr>
+</tbody>
+</table>
+<h4 id="method-evaluate_7">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(associations, result=None)
+</code></pre></div>
+<p><code>associations</code> lists the members of the hypotheses to select. A tuple that is not a hypothesis of the problem is reported as a violation.</p>
+<h3 id="class-sensorcoverageoptimization">Class: <code>SensorCoverageOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SensorCoverageOptimization(
+    detection,
+    *,
+    costs=None,
+    weights=None,
+    budget=None,
+    max_sensors=None,
+    required_probability=None,
+)
+</code></pre></div>
+<p>Choose sensor sites to maximize the expected detected weight within a limit, or to reach a required detection probability at minimum cost. Sensors detect independently, so a chosen set <span class="arithmatex">\(A\)</span> detects target <span class="arithmatex">\(j\)</span> with probability</p>
+<div class="arithmatex">\[
+P_j=1-\prod_{i\in A}(1-p_{ij})
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>detection</code></td>
+<td>sites × targets array, or mapping</td>
+<td>Detection probability <span class="arithmatex">\(p_{ij}\)</span> from 0 to 1. A mapping has the form <code>{site: {target: probability}}</code>, and missing pairs are 0.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping, one value per site, or <code>None</code></td>
+<td>Non-negative sensor cost. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>weights</code></td>
+<td>mapping, one value per target, or <code>None</code></td>
+<td>Non-negative target weight. Missing entries are 1.</td>
+</tr>
+<tr>
+<td><code>budget</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Non-negative limit on the total cost.</td>
+</tr>
+<tr>
+<td><code>max_sensors</code></td>
+<td><code>int</code> or <code>None</code></td>
+<td>Largest number of sensors.</td>
+</tr>
+<tr>
+<td><code>required_probability</code></td>
+<td><code>float</code> or <code>None</code></td>
+<td>Probability in <span class="arithmatex">\((0,1]\)</span> that every target must reach.</td>
+</tr>
+</tbody>
+</table>
+<p>Give <code>budget</code>, <code>max_sensors</code>, or both to maximize the detected weight. Give <code>required_probability</code> alone to minimize the cost. If all sensors together cannot reach the required probability, the constructor raises <code>ValueError</code>.</p>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>QUBO</code>, <code>ISING</code>. The HUBO formulation accepts at most 20 sites per target. When some probabilities lie strictly between 0 and 1, <code>required_probability</code> is available only in the MILP formulation.</p>
+<p>Returns <code>SensorCoverageSolution</code>, whose <code>objective</code> is the expected detected weight, or the cost with <code>required_probability</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sensors</code></td>
+<td><code>list</code></td>
+<td>Chosen sites.</td>
+</tr>
+<tr>
+<td><code>detection</code></td>
+<td><code>dict</code></td>
+<td>Detection probability of each target.</td>
+</tr>
+</tbody>
+</table>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">SensorCoverageOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">SensorCoverageOptimization</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"s1"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"gate"</span><span class="p">:</span> <span class="mf">0.9</span><span class="p">,</span> <span class="s2">"yard"</span><span class="p">:</span> <span class="mf">0.4</span><span class="p">},</span> <span class="s2">"s2"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"yard"</span><span class="p">:</span> <span class="mf">0.8</span><span class="p">},</span> <span class="s2">"s3"</span><span class="p">:</span> <span class="p">{</span><span class="s2">"gate"</span><span class="p">:</span> <span class="mf">0.5</span><span class="p">,</span> <span class="s2">"dock"</span><span class="p">:</span> <span class="mf">0.7</span><span class="p">}},</span>
+    <span class="n">max_sensors</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">sensors</span><span class="p">)</span>  <span class="c1"># ['s1', 's3']</span>
+<span class="nb">print</span><span class="p">({</span><span class="n">target</span><span class="p">:</span> <span class="nb">round</span><span class="p">(</span><span class="n">p</span><span class="p">,</span> <span class="mi">6</span><span class="p">)</span> <span class="k">for</span> <span class="n">target</span><span class="p">,</span> <span class="n">p</span> <span class="ow">in</span> <span class="n">solution</span><span class="o">.</span><span class="n">detection</span><span class="o">.</span><span class="n">items</span><span class="p">()})</span>  <span class="c1"># {'gate': 0.95, 'yard': 0.4, 'dock': 0.7}</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>  <span class="c1"># 2.05</span>
+</code></pre></div>
+<h4 id="method-evaluate_8">Method: <code>evaluate</code></h4>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(sensors, result=None)
+</code></pre></div>
+<p><code>sensors</code> lists the chosen sites. An unknown site raises <code>ValueError</code>.</p>
+<h2 id="materials-and-life-sciences">Materials and life sciences</h2>
+<h3 id="class-materialsconfigurationoptimization">Class: <code>MaterialsConfigurationOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">MaterialsConfigurationOptimization(
+    sites,
+    species,
+    interactions,
+    *,
+    basis='occupation',
+    composition=None,
+    chemical_potentials=None,
+    fixed=None,
+)
+</code></pre></div>
+<p>Find the arrangement of species on lattice sites that has the lowest energy in a cluster expansion.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>sites</code></td>
+<td><code>int</code> or iterable of distinct labels</td>
+<td>Number of sites, labelled from 0, or their labels.</td>
+</tr>
+<tr>
+<td><code>species</code></td>
+<td>iterable of distinct labels</td>
+<td>At least two species. Represent a vacancy as a species.</td>
+</tr>
+<tr>
+<td><code>interactions</code></td>
+<td>iterable</td>
+<td>Energy terms in the form set by <code>basis</code>.</td>
+</tr>
+<tr>
+<td><code>basis</code></td>
+<td><code>str</code></td>
+<td><code>"occupation"</code> or <code>"spin"</code>, as described below.</td>
+</tr>
+<tr>
+<td><code>composition</code></td>
+<td>mapping or <code>None</code></td>
+<td>Species to its exact number of sites. The numbers must add up to the number of sites. <code>None</code> leaves the composition free.</td>
+</tr>
+<tr>
+<td><code>chemical_potentials</code></td>
+<td>mapping or <code>None</code></td>
+<td>Species to <span class="arithmatex">\(\mu_s\)</span>. Subtracts <span class="arithmatex">\(\mu_sN_s\)</span> from the energy, where <span class="arithmatex">\(N_s\)</span> is the number of sites occupied by the species.</td>
+</tr>
+<tr>
+<td><code>fixed</code></td>
+<td>mapping or <code>None</code></td>
+<td>Site to its required species.</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th><code>basis</code></th>
+<th>Interaction</th>
+<th>Contribution to the energy</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>"occupation"</code></td>
+<td><code>(sites, species, energy)</code></td>
+<td><code>energy</code> when each listed site holds the species at the same position of the second tuple</td>
+</tr>
+<tr>
+<td><code>"spin"</code></td>
+<td><code>(sites, energy)</code></td>
+<td><code>energy</code> multiplied by <span class="arithmatex">\(\prod_i\sigma_i\)</span> over the listed sites, where <span class="arithmatex">\(\sigma_i=+1\)</span> for the first species and <span class="arithmatex">\(-1\)</span> for the second. Requires exactly two species.</td>
+</tr>
+</tbody>
+</table>
+<p>An empty <code>sites</code> tuple adds a constant.</p>
+<p>Formulations: <code>MILP</code> (default), <code>HUBO</code>, <code>ISING</code>, <code>QUBO</code>.</p>
+<p>Returns <code>MaterialsConfigurationSolution</code>:</p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Type</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>configuration</code></td>
+<td><code>dict</code></td>
+<td>Species on each site.</td>
+</tr>
+<tr>
+<td><code>composition</code></td>
+<td><code>dict[species, int]</code></td>
+<td>Number of sites of each species.</td>
+</tr>
+</tbody>
+</table>
+<p>The <code>objective</code> is <code>nan</code> if a decoded sample leaves a site without exactly one species.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">MaterialsConfigurationOptimization</span>
+
+<span class="n">ring</span> <span class="o">=</span> <span class="p">[((</span><span class="n">i</span><span class="p">,</span> <span class="p">(</span><span class="n">i</span> <span class="o">+</span> <span class="mi">1</span><span class="p">)</span> <span class="o">%</span> <span class="mi">4</span><span class="p">),</span> <span class="mf">1.0</span><span class="p">)</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="mi">4</span><span class="p">)]</span>
+<span class="n">problem</span> <span class="o">=</span> <span class="n">MaterialsConfigurationOptimization</span><span class="p">(</span>
+    <span class="mi">4</span><span class="p">,</span> <span class="p">[</span><span class="s2">"A"</span><span class="p">,</span> <span class="s2">"B"</span><span class="p">],</span> <span class="n">ring</span><span class="p">,</span> <span class="n">basis</span><span class="o">=</span><span class="s2">"spin"</span><span class="p">,</span> <span class="n">composition</span><span class="o">=</span><span class="p">{</span><span class="s2">"A"</span><span class="p">:</span> <span class="mi">2</span><span class="p">,</span> <span class="s2">"B"</span><span class="p">:</span> <span class="mi">2</span><span class="p">},</span> <span class="n">fixed</span><span class="o">=</span><span class="p">{</span><span class="mi">0</span><span class="p">:</span> <span class="s2">"A"</span><span class="p">}</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">configuration</span><span class="p">)</span>  <span class="c1"># {0: 'A', 1: 'B', 2: 'A', 3: 'B'}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">composition</span><span class="p">)</span>  <span class="c1"># {'A': 2, 'B': 2}</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># -4.0</span>
+</code></pre></div>
+<h3 id="class-proteindesignoptimization">Class: <code>ProteinDesignOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">ProteinDesignOptimization(rotamers, self_energies=None, pair_energies=None, *, triple_energies=None)
+</code></pre></div>
+<p>Choose one rotamer at each position of a protein to minimize the total energy. An optimal solution is the global minimum-energy conformation for the energies supplied.</p>
+<div class="arithmatex">\[
+\min_r\ \sum_iE_i(r_i)+\sum_{i&lt;j}E_{ij}(r_i,r_j)+\sum_{i&lt;j&lt;k}E_{ijk}(r_i,r_j,r_k)
+\]</div>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>rotamers</code></td>
+<td>mapping</td>
+<td>Position to its candidate rotamer labels, at least one. Labels may identify the amino acid and its conformation, such as <code>("LEU", 3)</code>.</td>
+</tr>
+<tr>
+<td><code>self_energies</code></td>
+<td>mapping or <code>None</code></td>
+<td>Position to one energy per rotamer.</td>
+</tr>
+<tr>
+<td><code>pair_energies</code></td>
+<td>mapping or <code>None</code></td>
+<td>Pair of positions <code>(i, j)</code> to an array of energies, with the rotamers of <code>i</code> as rows and those of <code>j</code> as columns.</td>
+</tr>
+<tr>
+<td><code>triple_energies</code></td>
+<td>mapping or <code>None</code></td>
+<td>Triple of positions to a three-dimensional array of energies, with one axis per position in the order of the key.</td>
+</tr>
+</tbody>
+</table>
+<p>Missing energies are 0. Terms for positions absent from <code>rotamers</code> are ignored.</p>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>HUBO</code>, <code>ISING</code>.</p>
+<p>Returns <code>RotamerSolution</code>, whose <code>rotamers: dict</code> maps each position to the chosen rotamer. The <code>objective</code> is <code>nan</code> if a decoded sample leaves a position without exactly one rotamer.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">ProteinDesignOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">ProteinDesignOptimization</span><span class="p">(</span>
+    <span class="p">{</span><span class="mi">10</span><span class="p">:</span> <span class="p">[</span><span class="s2">"ALA"</span><span class="p">,</span> <span class="s2">"LEU"</span><span class="p">],</span> <span class="mi">14</span><span class="p">:</span> <span class="p">[</span><span class="s2">"SER"</span><span class="p">,</span> <span class="s2">"VAL"</span><span class="p">]},</span>
+    <span class="n">self_energies</span><span class="o">=</span><span class="p">{</span><span class="mi">10</span><span class="p">:</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">1.0</span><span class="p">],</span> <span class="mi">14</span><span class="p">:</span> <span class="p">[</span><span class="o">-</span><span class="mf">0.5</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.8</span><span class="p">]},</span>
+    <span class="n">pair_energies</span><span class="o">=</span><span class="p">{(</span><span class="mi">10</span><span class="p">,</span> <span class="mi">14</span><span class="p">):</span> <span class="p">[[</span><span class="mf">0.0</span><span class="p">,</span> <span class="o">-</span><span class="mf">0.2</span><span class="p">],</span> <span class="p">[</span><span class="mf">0.1</span><span class="p">,</span> <span class="mf">1.5</span><span class="p">]]},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">rotamers</span><span class="p">)</span>  <span class="c1"># {10: 'LEU', 14: 'SER'}</span>
+<span class="nb">print</span><span class="p">(</span><span class="nb">round</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">,</span> <span class="mi">6</span><span class="p">))</span>  <span class="c1"># -1.4</span>
+</code></pre></div>
+<h2 id="selection-of-configurations">Selection of configurations</h2>
+<h3 id="class-disjointconfigurationselection">Class: <code>DisjointConfigurationSelection</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">DisjointConfigurationSelection(configurations, values=None)
+</code></pre></div>
+<p>Select configurations of maximum total value that share no component, such as a machine, a channel, or a slot.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>configurations</code></td>
+<td>mapping or sequence</td>
+<td>Components used by each configuration. Mapping keys become the labels, and positions are used otherwise.</td>
+</tr>
+<tr>
+<td><code>values</code></td>
+<td>mapping, one value per configuration, or <code>None</code></td>
+<td>Value of each configuration. A mapping needs an entry for every configuration. <code>None</code> gives each value 1.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>ConfigurationSolution</code>, whose <code>configurations: list</code> holds the labels of the selected configurations.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">DisjointConfigurationSelection</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">DisjointConfigurationSelection</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"A"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"press"</span><span class="p">,</span> <span class="s2">"robot"</span><span class="p">],</span> <span class="s2">"B"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"robot"</span><span class="p">,</span> <span class="s2">"oven"</span><span class="p">],</span> <span class="s2">"C"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"oven"</span><span class="p">,</span> <span class="s2">"packer"</span><span class="p">]},</span>
+    <span class="n">values</span><span class="o">=</span><span class="p">{</span><span class="s2">"A"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"B"</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span> <span class="s2">"C"</span><span class="p">:</span> <span class="mi">4</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">configurations</span><span class="p">)</span>  <span class="c1"># ['A', 'C']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 9.0</span>
+</code></pre></div>
+<h3 id="class-patternselectionoptimization">Class: <code>PatternSelectionOptimization</code></h3>
+<div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">PatternSelectionOptimization(patterns, costs=None, *, requirements=None)
+</code></pre></div>
+<p>Select patterns of minimum total cost that serve every requirement exactly once. Crew pairings that cover flights and production campaigns that cover orders have this structure.</p>
+<table>
+<thead>
+<tr>
+<th>Parameter</th>
+<th>Type</th>
+<th>Contract</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>patterns</code></td>
+<td>mapping or sequence</td>
+<td>Requirements served by each pattern. Mapping keys become the labels, and positions are used otherwise.</td>
+</tr>
+<tr>
+<td><code>costs</code></td>
+<td>mapping, one value per pattern, or <code>None</code></td>
+<td>Cost of each pattern. A mapping needs an entry for every pattern. <code>None</code> gives each cost 1.</td>
+</tr>
+<tr>
+<td><code>requirements</code></td>
+<td>iterable or <code>None</code></td>
+<td>Requirements to serve exactly once, each in at least one pattern. Other requirements may be served any number of times. <code>None</code> includes all.</td>
+</tr>
+</tbody>
+</table>
+<p>Formulations: <code>MILP</code> (default), <code>QUBO</code>, <code>ISING</code>, <code>HUBO</code>.</p>
+<p>Returns <code>PatternSelectionSolution</code>, whose <code>patterns: list</code> holds the labels of the selected patterns.</p>
+<div class="code-shell"><div class="code-toolbar"><span>python</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-python"><span class="kn">from</span><span class="w"> </span><span class="nn">qpiai_opt.opt_templates</span><span class="w"> </span><span class="kn">import</span> <span class="n">PatternSelectionOptimization</span>
+
+<span class="n">problem</span> <span class="o">=</span> <span class="n">PatternSelectionOptimization</span><span class="p">(</span>
+    <span class="p">{</span><span class="s2">"P1"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"f1"</span><span class="p">,</span> <span class="s2">"f2"</span><span class="p">],</span> <span class="s2">"P2"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"f3"</span><span class="p">],</span> <span class="s2">"P3"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"f2"</span><span class="p">,</span> <span class="s2">"f3"</span><span class="p">],</span> <span class="s2">"P4"</span><span class="p">:</span> <span class="p">[</span><span class="s2">"f1"</span><span class="p">]},</span>
+    <span class="n">costs</span><span class="o">=</span><span class="p">{</span><span class="s2">"P1"</span><span class="p">:</span> <span class="mi">8</span><span class="p">,</span> <span class="s2">"P2"</span><span class="p">:</span> <span class="mi">5</span><span class="p">,</span> <span class="s2">"P3"</span><span class="p">:</span> <span class="mi">6</span><span class="p">,</span> <span class="s2">"P4"</span><span class="p">:</span> <span class="mi">4</span><span class="p">},</span>
+<span class="p">)</span>
+<span class="n">solution</span> <span class="o">=</span> <span class="n">problem</span><span class="o">.</span><span class="n">solve</span><span class="p">(</span><span class="n">client</span><span class="o">=</span><span class="n">client</span><span class="p">)</span>
+
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">patterns</span><span class="p">)</span>  <span class="c1"># ['P3', 'P4']</span>
+<span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 10.0</span>
+</code></pre></div></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="api-templates.html"><span>Previous</span><strong>Combinatorial template API reference</strong></a><a class="pager-card next" href="api-solvers.html"><span>Next</span><strong>Common solver API reference</strong></a></div></footer></main>
+<aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#evaluating-an-existing-plan">Evaluating an existing plan</a><a class="toc-level-2" href="#logistics-and-supply-chain">Logistics and supply chain</a><a class="toc-level-3" href="#class-cargoacceptanceoptimization">Class: CargoAcceptanceOptimization</a><a class="toc-level-3" href="#class-fleetdistributionoptimization">Class: FleetDistributionOptimization</a><a class="toc-level-3" href="#class-supplychainnetworkdesign">Class: SupplyChainNetworkDesign</a><a class="toc-level-2" href="#manufacturing-and-production">Manufacturing and production</a><a class="toc-level-3" href="#class-cuttingstockoptimization">Class: CuttingStockOptimization</a><a class="toc-level-3" href="#class-facilitylayoutoptimization">Class: FacilityLayoutOptimization</a><a class="toc-level-3" href="#class-machiningtoolpathoptimization">Class: MachiningToolPathOptimization</a><a class="toc-level-3" href="#class-manufacturingoperationsequencing">Class: ManufacturingOperationSequencing</a><a class="toc-level-3" href="#class-materialblendingoptimization">Class: MaterialBlendingOptimization</a><a class="toc-level-3" href="#class-productionlotsizing">Class: ProductionLotSizing</a><a class="toc-level-2" href="#energy">Energy</a><a class="toc-level-3" href="#class-unitcommitmentoptimization">Class: UnitCommitmentOptimization</a><a class="toc-level-2" href="#electronic-design-automation">Electronic design automation</a><a class="toc-level-3" href="#class-interconnecttopologyoptimization">Class: InterconnectTopologyOptimization</a><a class="toc-level-3" href="#class-lithographymaskdecomposition">Class: LithographyMaskDecomposition</a><a class="toc-level-3" href="#class-netlistpartitioning">Class: NetlistPartitioning</a><a class="toc-level-2" href="#computing-and-software">Computing and software</a><a class="toc-level-3" href="#class-capacitatedresourceassignment">Class: CapacitatedResourceAssignment</a><a class="toc-level-3" href="#class-computeworkloadconsolidation">Class: ComputeWorkloadConsolidation</a><a class="toc-level-3" href="#class-dependencyconfigurationoptimization">Class: DependencyConfigurationOptimization</a><a class="toc-level-3" href="#class-registerallocation">Class: RegisterAllocation</a><a class="toc-level-2" href="#communications-and-networks">Communications and networks</a><a class="toc-level-3" href="#class-errorcorrectiondecoding">Class: ErrorCorrectionDecoding</a><a class="toc-level-3" href="#class-mimodetection">Class: MIMODetection</a><a class="toc-level-3" href="#class-networkmonitorplacement">Class: NetworkMonitorPlacement</a><a class="toc-level-3" href="#class-wirelessspatialreuse">Class: WirelessSpatialReuse</a><a class="toc-level-2" href="#sensing-and-tracking">Sensing and tracking</a><a class="toc-level-3" href="#class-geometriccorrespondenceselection">Class: GeometricCorrespondenceSelection</a><a class="toc-level-3" href="#class-measurementassociation">Class: MeasurementAssociation</a><a class="toc-level-3" href="#class-sensorcoverageoptimization">Class: SensorCoverageOptimization</a><a class="toc-level-2" href="#materials-and-life-sciences">Materials and life sciences</a><a class="toc-level-3" href="#class-materialsconfigurationoptimization">Class: MaterialsConfigurationOptimization</a><a class="toc-level-3" href="#class-proteindesignoptimization">Class: ProteinDesignOptimization</a><a class="toc-level-2" href="#selection-of-configurations">Selection of configurations</a><a class="toc-level-3" href="#class-disjointconfigurationselection">Class: DisjointConfigurationSelection</a><a class="toc-level-3" href="#class-patternselectionoptimization">Class: PatternSelectionOptimization</a></div></aside>
+</div>
+<div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>
+<script src="assets/search-index.js"></script>
+<script src="assets/site.js"></script>
+</body>
+</html>

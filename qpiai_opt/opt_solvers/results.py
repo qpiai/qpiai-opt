@@ -7,7 +7,7 @@ from typing import Dict, List, Literal, Optional, Union
 from pydantic import ConfigDict, Field, field_validator, model_validator
 
 from .._numeric import is_finite_real
-from .result_base import TimedSolveResult
+from .result_base import TimedSolveResult, _common_linear_outcome
 
 
 class IsingSolveResult(TimedSolveResult):
@@ -76,6 +76,15 @@ class QPSolveResult(TimedSolveResult):
     iteration_count: int = Field(default=0, strict=True, ge=0)
 
     model_config = ConfigDict(extra="forbid")
+
+    @model_validator(mode="after")
+    def validate_incumbent(self):
+        outcome = _common_linear_outcome(self.status, self.model_status, has_solution=self.solution is not None)
+        if (outcome == "optimal" or (self.solve_info is not None and self.solve_info.optimality_proven)) and (
+            self.solution is None or self.objective is None
+        ):
+            raise ValueError("an optimal result requires an incumbent solution and objective")
+        return self
 
     @field_validator("status", "model_status", mode="before")
     @classmethod

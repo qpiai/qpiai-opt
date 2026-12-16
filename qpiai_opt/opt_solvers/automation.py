@@ -4,11 +4,20 @@ from __future__ import annotations
 
 import tempfile
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    WithJsonSchema,
+    field_validator,
+    model_validator,
+)
 
 from .._numeric import DEFAULT_FEASIBILITY_TOLERANCE
+from .._validation import _padded_token
 from ..opt_modeller import (
     Model,
     from_ir,
@@ -20,7 +29,7 @@ from ..opt_modeller import (
 from ..opt_modeller.utils.exceptions import QuboModellerError
 from ._linear_file import read_linear_file_metadata
 from .client import Client
-from .exceptions import CapabilityError
+from .exceptions import APIError, CapabilityError
 from .hubo import HUBOSolver
 from .hubo.models import HUBOProblem
 from .ising import IsingProblem
@@ -38,8 +47,10 @@ from .platform_models import (
 from .qubo import QUBOSolver
 from .qubo.models import QUBOProblem
 from .result_base import (
+    _EXECUTION_FIELDS,
     SolveInfo,
     _attach_solve_info,
+    _platform_execution,
     _validated_result_update,
 )
 from .results import IsingSolveResult, SolveResult
@@ -57,8 +68,44 @@ class _InspectRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
-class _SolveRequest(_InspectRequest):
-    mode: Literal["local", "platform", "auto"] = "local"
+class _PlatformRouting(BaseModel):
+    # Hardware names are read case-insensitively with surrounding spaces ignored, as solve()
+    # and submit() read them; the schema states the same.
+    hardware: Annotated[
+        Literal["auto", "cpu", "gpu"] | None,
+        WithJsonSchema(
+            {
+                "anyOf": [
+                    {"type": "string", "pattern": _padded_token("[Aa][Uu][Tt][Oo]|[Cc][Pp][Uu]|[Gg][Pp][Uu]")},
+                    {"type": "null"},
+                ]
+            }
+        ),
+    ] = Field(default=None, description="Platform hardware category; requires mode 'platform'.")
+    tier: str | None = Field(
+        default=None,
+        pattern=_padded_token(r"[A-Za-z0-9._~-]+"),
+        json_schema_extra={"not": {"type": "string", "pattern": _padded_token(r"[Qq][Pp][Uu]|\.{1,2}")}},
+        description="Platform solver tier such as 'T1', or 'auto'; requires mode 'platform'.",
+    )
+
+    @field_validator("hardware", mode="before")
+    @classmethod
+    def normalize_hardware(cls, value):
+        return value.strip().lower() if isinstance(value, str) else value
+
+    @field_validator("tier")
+    @classmethod
+    def validate_classical_tier(cls, value):
+        Client._routing_fields(None, value)
+        return value
+
+
+_PLATFORM_MODE_PATTERN = "^[Pp][Ll][Aa][Tt][Ff][Oo][Rr][Mm]$"
+
+
+class _SolveRequest(_PlatformRouting, _InspectRequest):
+    mode: str = Field(default="local", pattern=r"^(?:[Ll][Oo][Cc][Aa][Ll]|[Pp][Ll][Aa][Tt][Ff][Oo][Rr][Mm]|[Aa][Uu][Tt][Oo])$")
     allow_platform: bool = False
     time_limit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     mip_rel_gap: float | None = Field(default=None, ge=0, allow_inf_nan=False)
@@ -67,14 +114,43 @@ class _SolveRequest(_InspectRequest):
     num_sweeps: int | None = Field(default=None, gt=0)
     seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
 
+    # solve() accepts hardware and tier only with mode 'platform'; the schema says so too.
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "anyOf": [
+                {"properties": {"mode": {"pattern": _PLATFORM_MODE_PATTERN}}, "required": ["mode"]},
+                {"properties": {"hardware": {"type": "null"}, "tier": {"type": "null"}}},
+            ]
+        },
+    )
 
-class _SubmitRequest(_InspectRequest):
+    @field_validator("mode", mode="before")
+    @classmethod
+    def normalize_mode(cls, value):
+        return value.lower() if isinstance(value, str) else value
+
+    @model_validator(mode="after")
+    def validate_routing(self):
+        if self.mode != "platform" and (self.hardware is not None or self.tier is not None):
+            raise ValueError("hardware and tier choose where QpiAI Platform runs a job; they require mode 'platform'")
+        return self
+
+
+class _SubmitRequest(_PlatformRouting, _InspectRequest):
     pass
 
 
 class _JobRequest(BaseModel):
-    job_id: str = Field(min_length=1)
+    job_id: str = Field(pattern=_padded_token(r"[A-Za-z0-9._~-]+"), json_schema_extra={
+        "not": {"pattern": _padded_token(r"\.{1,2}")},
+    })
     model_config = ConfigDict(extra="forbid")
+
+    @field_validator("job_id")
+    @classmethod
+    def normalize_identifier(cls, value):
+        return Client._validate_path_identifier(value, "job_id")
 
 
 class _FeasibilityRequest(BaseModel):
@@ -263,6 +339,25 @@ def submit(
 
     if not isinstance(client, Client):
         raise TypeError("submit requires client=Client(...)")
+    hardware = options.get("hardware")
+    if options.get("algorithm") is not None and isinstance(hardware, str) and hardware.strip().lower() == "qpu":
+        raise CapabilityError(
+            classify(problem),
+            requested_mode="platform",
+            available_providers={},
+            reason="nonblocking submission does not support gate-based optimization",
+            compatible_alternatives=("solve(problem, mode='platform', client=..., hardware='qpu', "
+                                     "algorithm=..., execution=QuantumRun(device_name=...))",),
+        )
+    if isinstance(problem, (str, Path)):
+        solver = MILPSolver(client=client)
+        metadata = solver._platform_file_metadata(problem)
+        response = solver._submit_file(
+            problem,
+            source_metadata=metadata,
+            **_platform_options(metadata.problem_class, options, blocking=False),
+        )
+        return {**response.model_dump(mode="json"), "detected_class": metadata.problem_class, "mode": "platform"}
     problem_class = classify(problem)
     normalized = _normalize(problem, problem_class)
     if problem_class == "QP":
@@ -327,6 +422,7 @@ def status(client: Client, job_id: str) -> dict[str, Any]:
         "status": job.normalized_status.value,
         "raw_status": job.status,
         "error": job.error,
+        **_platform_execution(job),
     }
 
 
@@ -335,11 +431,24 @@ def result(client: Client, job_id: str, *, problem: Any = None) -> Any:
 
     if not isinstance(client, Client):
         raise TypeError("result requires client=Client(...)")
-    job = client.get_job(job_id)
-    if job.normalized_status.value != "completed":
-        raise RuntimeError(f"Job {job.id} is {job.normalized_status.value}, not completed")
+    source_metadata = None
+    if isinstance(problem, (str, Path)):
+        source_metadata = read_linear_file_metadata(MILPSolver._validate_model_path(problem), verify_source=True)
+        problem_class = source_metadata.problem_class
+    else:
+        problem_class = None if problem is None else classify(problem)
+    if problem_class == "QUBIT_HAMILTONIAN":
+        raise CapabilityError(
+            problem_class,
+            requested_mode="platform",
+            available_providers={},
+            reason="a circuit job is one evaluation of a quantum algorithm; it cannot restore a complete quantum optimization result",
+            compatible_alternatives=("result(client, job_id) for the recorded circuit data",),
+        )
+    # Ising problems run as QUBO jobs.
+    method = {"QUBO": "QUBO", "ISING": "QUBO", "HUBO": "HUBO", "LP": "MILP", "MILP": "MILP"}.get(problem_class)
+    job = Client._completed_job(client.get_job(job_id), method)
     if problem is not None:
-        problem_class = classify(problem)
         normalized = _normalize(problem, problem_class)
         if isinstance(normalized, MILPProblem):
             normalized = normalized.model if normalized.model is not None else normalized.model_path
@@ -388,6 +497,7 @@ def result(client: Client, job_id: str, *, problem: Any = None) -> Any:
                 variable_assignment=assignment,
                 job_id=typed.job_id,
                 problem_id=typed.problem_id,
+                **{name: getattr(typed, name) for name in _EXECUTION_FIELDS},
             )
             source_feasible = (
                 source_model.is_feasible(assignment)
@@ -411,16 +521,22 @@ def result(client: Client, job_id: str, *, problem: Any = None) -> Any:
             )
         if problem_class == "QP":
             raise _platform_qp_error()
-        source_metadata = (
-            read_linear_file_metadata(Path(normalized))
-            if isinstance(normalized, (str, Path))
-            else None
-        )
+        if isinstance(normalized, dict) and problem_class in {"LP", "MILP"}:
+            from .local import _linear_data, _validated_linear_arrays
+
+            data, _ = _linear_data(normalized)
+            arrays = _validated_linear_arrays(data, allow_empty=True)
+            source_model = MILPProblem._model_from_linear_arrays(arrays, data.get("constraint_names"))
+        if source_metadata is None and isinstance(normalized, (str, Path)):
+            source_metadata = read_linear_file_metadata(Path(normalized), verify_source=True)
         if source_model is not None:
-            return MILPSolver(client=client)._parse_result(job, source_model=source_model)
-        typed = MILPSolver(client=client)._parse_result(job, source_metadata=source_metadata)
+            return MILPSolver(client=client)._parse_result(job, source_model=source_model, verify_source=True)
+        typed = MILPSolver(client=client)._parse_result(job, source_metadata=source_metadata, verify_source=True)
         return _validated_result_update(typed, problem_class=problem_class)
-    return client.extract_result(job)
+    payload = client.extract_result(job)
+    if payload is None or (isinstance(payload, str) and not payload.strip()):
+        raise APIError(f"Completed job {job.id} has no solver result")
+    return payload
 
 
 def cancel(client: Client, job_id: str) -> dict[str, Any]:
@@ -467,9 +583,9 @@ def schemas() -> dict[str, Any]:
         "credit_usage_job": CreditUsageJob.model_json_schema(),
         "credit_resource_usage": CreditResourceUsage.model_json_schema(),
         "credit_quota": CreditQuota.model_json_schema(),
-        "qubo_problem": QUBOProblem.model_json_schema(),
-        "hubo_problem": HUBOProblem.model_json_schema(),
-        "ising_problem": IsingProblem.model_json_schema(),
+        "qubo_problem": QUBOProblem.model_json_schema(mode="serialization"),
+        "hubo_problem": HUBOProblem.model_json_schema(mode="serialization"),
+        "ising_problem": IsingProblem.model_json_schema(mode="serialization"),
         "milp_problem": MILPProblem.model_json_schema(),
         "milp_solver_config": MILPSolverConfig.model_json_schema(),
         "milp_warm_start": WarmStart.model_json_schema(),

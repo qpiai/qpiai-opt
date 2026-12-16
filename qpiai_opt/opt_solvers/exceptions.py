@@ -54,6 +54,8 @@ class JobFailedError(PlatformError):
     def __init__(self, job_id: str, message: str) -> None:
         super().__init__(f"Job {job_id} failed: {message}")
         self.job_id = job_id
+        self.problem_id: str | None = None
+        self.qos_job_ids: tuple[str, ...] = ()
 
 
 class JobCancelledError(PlatformError):
@@ -62,6 +64,8 @@ class JobCancelledError(PlatformError):
     def __init__(self, job_id: str, message: str = "cancelled") -> None:
         super().__init__(f"Job {job_id} was cancelled: {message}")
         self.job_id = job_id
+        self.problem_id: str | None = None
+        self.qos_job_ids: tuple[str, ...] = ()
 
 
 class CapabilityError(PlatformError):

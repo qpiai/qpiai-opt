@@ -34,7 +34,7 @@ problem_class = model.validate()  # "QP"
 
 Write a quadratic term as `x**2`. An expression such as `2**x` is exponential, not polynomial, and is outside this modeller's scope. Use an explicit piecewise-linear approximation when that is mathematically suitable.
 
-MIN requires a positive-semidefinite Hessian. MAX requires a negative-semidefinite Hessian. A wrong-curvature or nonconvex objective raises `ModelValidationError`. A numerically indeterminate curvature check raises `NumericalStabilityError`; rescale or reformulate the objective.
+MIN requires a positive-semidefinite Hessian. MAX requires a negative-semidefinite Hessian. A wrong-curvature or nonconvex objective raises `ModelValidationError`. Curvature that cannot be verified raises `NumericalStabilityError`; reduce or reformulate the objective.
 
 ```python
 bad = Model("nonconvex")
@@ -76,12 +76,12 @@ curvature_tolerance = matrix["convexity_tolerance"]
 | `objective_convention` | `"0.5 * x.T @ Q @ x + c.T @ x + offset"`. |
 | `convex` | `True`, after successful source-sense curvature validation. |
 | `global_optimum_if_optimal` | `True`: a proven optimum is global for this validated problem. |
-| `hessian_extreme_eigenvalue` | `float`: smallest eigenvalue of `Q` for MIN or of `-Q` for MAX. |
+| `hessian_extreme_eigenvalue` | `float`: smallest eigenvalue of `Q` for MIN or of `-Q` for MAX, with a negative rounding error reported as zero. |
 | `convexity_tolerance` | `float`: `1e-9 * max(1, \|\|Q\|\|_inf)`. |
 
 Coefficients and `sense` retain source coordinates; MAX objectives are not negated in the returned matrices. The constraint matrix remains CSR by default, or dense when requested. Successful export updates the model's transformation records with the Hessian convention and curvature check.
 
-The returned matrix records `convex=True` and `global_optimum_if_optimal=True`. The latter means that an optimal solver status is a global result for the validated convex problem; exporting a matrix does not claim that a solve has already succeeded. If the smallest computed eigenvalue is negative but within the numerical uncertainty band, conversion asks you to rescale or reformulate the objective instead of assigning it a convex classification.
+The returned matrix records `convex=True` and `global_optimum_if_optimal=True`. The latter means that an optimal solver status is a global result for the validated convex problem; exporting a matrix does not claim that a solve has already succeeded. When the smallest computed eigenvalue lies within `convexity_tolerance` of zero, conversion decides the sign exactly: a diagonally dominant Hessian passes, and a Hessian over at most 128 variables with quadratic terms is checked in exact rational arithmetic. Negative curvature raises `ModelValidationError`. A larger Hessian that is not diagonally dominant raises `NumericalStabilityError`.
 
 QpiAI Opt's local solver uses finite-precision feasibility and optimality tolerances. Very small curvature or objective differences can produce a materially different coordinate with a nearly identical objective. Scale the objective and verify the returned source coordinates when that distinction matters. The reported objective is recomputed from the source expression.
 
@@ -113,4 +113,4 @@ solve_summary = {
 
 The optimum of this model is `x=2`, `y=-1`, with objective `3`. An optimal result reports `problem_class="QP"`, `execution_mode="local"`, `status="optimal"`, and `optimality_proven=True`. The SDK recomputes the objective from the source expression and returned coordinates. Check source feasibility and the result's termination before using the solution.
 
-`mode="platform"` raises `CapabilityError` for QP because the current platform contract does not advertise that class.
+`mode="platform"` raises `CapabilityError` for QP because the platform does not solve that class.

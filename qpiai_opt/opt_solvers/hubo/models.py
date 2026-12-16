@@ -11,11 +11,13 @@ from pydantic import (
     ConfigDict,
     Field,
     PrivateAttr,
+    field_serializer,
     field_validator,
     model_validator,
 )
 
 from ..._numeric import fsum_by_key, is_finite_real
+from ..._validation import _coefficient_mapping
 from ..result_base import TimedSolveResult
 
 SOLVER_CONFIG_PARAMS = {
@@ -92,6 +94,7 @@ class HUBOProblem(BaseModel):
     variable_names: Optional[Tuple[str, ...]] = None
     polynomial_dict: Dict[Tuple[str, ...], float]
     _source_model: Any = PrivateAttr(default=None)
+    _compiled_terms: tuple | None = PrivateAttr(default=None)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -114,7 +117,16 @@ class HUBOProblem(BaseModel):
                 solver_config=solver_config,
             )
             problem._source_model = deepcopy(model)
+            problem._compiled_terms = problem._term_state(copy=True)
             return problem
+
+    def _term_state(self, *, copy=False):
+        polynomial = self.polynomial_dict.copy() if copy else self.polynomial_dict
+        return self.num_variables, self.variable_names, self.sense, polynomial
+
+    @field_serializer("polynomial_dict", when_used="json")
+    def serialize_polynomial(self, value) -> list[tuple[tuple[str, ...], float]]:
+        return list(value.items())
 
     @field_validator("sense", "problem_type", "vartype", mode="before")
     @classmethod
@@ -139,7 +151,7 @@ class HUBOProblem(BaseModel):
     def validate_raw_polynomial(cls, value):
         if not isinstance(value, dict):
             return value
-        polynomial = value.get("polynomial_dict")
+        polynomial = _coefficient_mapping(value.get("polynomial_dict"), "polynomial_dict")
         if not isinstance(polynomial, dict):
             raise ValueError("polynomial_dict must be a dictionary")
 
@@ -159,11 +171,11 @@ class HUBOProblem(BaseModel):
                     or any(char in label for char in "\x00\r\n")
                 ):
                     raise ValueError("HUBO labels must be non-empty single-line strings")
-                identity = (type(label), label)
+                identity = str(label)
                 if identity in seen:
                     continue
                 seen.add(identity)
-                canonical.append(label)
+                canonical.append(identity)
 
             canonical_term = tuple(sorted(canonical, key=_label_sort_key))
             coefficient_contributions.append((canonical_term, float(coefficient)))
@@ -216,10 +228,16 @@ class HUBOProblem(BaseModel):
 def _validated_hubo_problem(problem) -> HUBOProblem:
     """Return a fresh validated snapshot of a HUBO input."""
 
-    data = problem.model_dump() if isinstance(problem, HUBOProblem) else problem
-    validated = HUBOProblem.model_validate(data)
     if isinstance(problem, HUBOProblem):
-        validated._source_model = problem._source_model
+        # Validation rebuilds the polynomial dict, so it need not be copied beforehand.
+        data = problem.model_dump(exclude={"polynomial_dict"})
+        data["polynomial_dict"] = problem.polynomial_dict
+    else:
+        data = problem
+    validated = HUBOProblem.model_validate(data)
+    if (isinstance(problem, HUBOProblem) and problem._compiled_terms is not None
+            and validated._term_state() == problem._compiled_terms):
+        validated._source_model, validated._compiled_terms = problem._source_model, problem._compiled_terms
     return validated
 
 
@@ -285,6 +303,10 @@ class JobSubmissionResponse(BaseModel):
     status: Literal["pending", "running", "completed", "failed", "cancelled", "unknown"]
     message: str
     problem_id: Optional[str] = None
+    hardware: Optional[str] = None
+    tier: Optional[str] = None
+    hardware_label: Optional[str] = None
+    allocation: Optional[str] = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -309,6 +331,11 @@ class JobStatusResponse(BaseModel):
     completed_at: Optional[str] = None
     solver_time_s: Optional[float] = None
     compute_time_s: Optional[float] = None
+    hardware: Optional[str] = None
+    tier: Optional[str] = None
+    hardware_label: Optional[str] = None
+    allocation: Optional[str] = None
+    credits_used: Optional[int] = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
 

@@ -21,7 +21,7 @@ from pydantic import (
 
 from ..._numeric import is_finite_real
 from ...opt_modeller.model import Model
-from ..result_base import TimedSolveResult
+from ..result_base import TimedSolveResult, _common_linear_outcome
 
 
 def _finite_result_number(value, description, *, non_negative=False):
@@ -64,6 +64,27 @@ def _ranging_mapping(value, description):
         else:
             raise ValueError(f"{description}[{name!r}] must be a number, '+Inf', '-Inf', or null")
     return result
+
+
+# Default absolute MIP gap of the platform solver; objective and bound within it agree.
+_MIP_ABSOLUTE_GAP = 1e-6
+
+
+def _bound_matches(objective, bound, *, problem_class="MILP"):
+    """Distinguish a closed MIP bound from a solve stopped at a gap tolerance."""
+
+    return objective == bound or (
+        problem_class == "LP" and abs(objective - bound) <= _MIP_ABSOLUTE_GAP
+    )
+
+
+def _validate_bound_direction(objective, bound, sense):
+    if objective is None or bound is None:
+        return
+    if ((sense == "MIN" and bound > objective) or (sense == "MAX" and bound < objective)) and (
+        abs(objective - bound) > max(_MIP_ABSOLUTE_GAP, 4 * max(math.ulp(objective), math.ulp(bound)))
+    ):
+        raise ValueError(f"best_bound {bound} contradicts the {sense} incumbent objective {objective}")
 
 
 class MILPSolverConfig(BaseModel):
@@ -351,13 +372,13 @@ class MILPProblem(BaseModel):
                         "Local LP/MILP does not support configuration fields: "
                         + ", ".join(sorted(unsupported))
                     )
-                if config.time_limit == 0:
+                if "time_limit" not in options and config.time_limit == 0:
                     raise ValueError("Local LP/MILP requires a positive time_limit")
                 options.setdefault("time_limit", config.time_limit)
                 if self.problem_type == "MILP":
                     options.setdefault("mip_rel_gap", config.mip_rel_gap)
                     if config.mip_max_nodes != -1:
-                        if config.mip_max_nodes == 0:
+                        if "node_limit" not in options and config.mip_max_nodes == 0:
                             raise ValueError("Local MILP requires a positive node limit")
                         options.setdefault("node_limit", config.mip_max_nodes)
                 elif {"mip_max_nodes", "mip_rel_gap"} & config.model_fields_set:
@@ -369,21 +390,31 @@ class MILPProblem(BaseModel):
             return self.model
         import highspy
 
-        from ...opt_modeller.expressions import quicksum
-        from ...opt_modeller.variables import Continuous, Integer, SemiContinuous, SemiInteger
         from .._linear_file import _read_highs_model
         from ..local import _linear_arrays_from_highs_lp
 
         _, lp, _ = _read_highs_model(self.model_path)
         arrays = _linear_arrays_from_highs_lp(lp, highspy)
-        model = Model(self.model_path.stem)
+        return self._model_from_linear_arrays(arrays, list(lp.row_names_), self.model_path.stem)
+
+    @staticmethod
+    def _model_from_linear_arrays(arrays, row_names, name="linear_model"):
+        from ...opt_modeller.expressions import quicksum
+        from ...opt_modeller.variables import Continuous, Integer, SemiContinuous, SemiInteger
+
+        model = Model(name)
         constructors = (Continuous, Integer, SemiContinuous, SemiInteger)
-        variables = [
-            constructors[int(code)](name, lower, upper)
-            for name, code, lower, upper in zip(
-                arrays.names, arrays.integrality, arrays.lower_bounds, arrays.upper_bounds
-            )
-        ]
+        variables, empty_domains = [], []
+        names = arrays.names or [f"x[{i}]" for i in range(len(arrays.objective))]
+        for name, code, lower, upper in zip(names, arrays.integrality, arrays.lower_bounds, arrays.upper_bounds):
+            if code in (1, 3):
+                lower = math.ceil(lower) if math.isfinite(lower) else lower
+                upper = math.floor(upper) if math.isfinite(upper) else upper
+                if lower > upper:
+                    if code == 1:
+                        empty_domains.append(name)
+                    code, lower, upper = 1, 0, 0
+            variables.append(constructors[int(code)](name, lower, upper))
         model.add_variables(variables)
         objective = (
             quicksum(
@@ -393,8 +424,14 @@ class MILPProblem(BaseModel):
         )
         model.maximize(objective) if arrays.sense == "MAX" else model.minimize(objective)
         matrix = arrays.matrix.tocsr()
-        row_names = list(lp.row_names_) or [f"c{index}" for index in range(len(arrays.row_lower))]
+        row_names = row_names or [f"c{index}" for index in range(len(arrays.row_lower))]
         used_labels = set(row_names)
+        for column in empty_domains:
+            label = f"empty_domain_{column}"
+            while label in used_labels:
+                label += "_"
+            used_labels.add(label)
+            model.add_constraint(quicksum(()) == 1, label=label)
         for index, (lower, upper) in enumerate(zip(arrays.row_lower, arrays.row_upper)):
             row = matrix[index : index + 1, :]
             expression = quicksum(
@@ -665,25 +702,35 @@ class SolveResult(TimedSolveResult):
 
     @model_validator(mode="after")
     def validate_incumbent_and_bound(self):
+        outcome = _common_linear_outcome(self.status, self.model_status, has_solution=self.solution is not None)
+        if (outcome == "optimal" or (self.solve_info is not None and self.solve_info.optimality_proven)) and (
+            self.solution is None or self.objective is None
+        ):
+            raise ValueError("an optimal result requires an incumbent solution and objective")
         if self.objective is None or self.best_bound is None:
             return self
 
-        scale = max(1.0, abs(self.objective), abs(self.best_bound))
+        _validate_bound_direction(self.objective, self.best_bound, self.sense)
         difference = abs(self.objective - self.best_bound)
-        matches = difference <= 1e-10 * scale
-        if self.sense == "MIN" and self.best_bound > self.objective and not matches:
-            raise ValueError("MIN best_bound cannot exceed the incumbent objective")
-        if self.sense == "MAX" and self.best_bound < self.objective and not matches:
-            raise ValueError("MAX best_bound cannot be below the incumbent objective")
-        if self.status.lower() == "optimal" and not matches:
-            raise ValueError("an optimal result requires matching objective and best_bound")
+        matches = _bound_matches(self.objective, self.best_bound, problem_class=self.problem_class)
+        # An optimal MIP status means the gap closed to the configured mip_rel_gap or
+        # mip_abs_gap, so objective and bound need not match exactly; the bound-side checks
+        # above and the gap consistency check below still apply. An LP has no such gap.
+        if self.problem_class == "LP" and outcome == "optimal" and not matches:
+            raise ValueError("an optimal LP result requires matching objective and best_bound")
+        if not matches and self.solve_info is not None and self.solve_info.optimality_proven:
+            raise ValueError("proven optimality requires matching objective and best_bound")
+        if not matches and self.optimality_gap == 0:
+            raise ValueError("a zero optimality_gap requires matching objective and best_bound")
 
-        expected_gap = 0.0 if matches else None
-        if not matches and self.objective != 0.0:
-            expected_gap = difference / abs(self.objective)
-        if self.optimality_gap is not None and (
-            expected_gap is None
-            or not math.isclose(self.optimality_gap, expected_gap, rel_tol=1e-10, abs_tol=1e-12)
+        # Matching values may report a zero gap or their (tiny) relative difference. The
+        # solver computes the gap from its internal objective, which can differ from the
+        # reported one by rounding; dividing by a small objective magnifies that.
+        expected_gaps = [0.0] if matches else []
+        if self.objective != 0.0:
+            expected_gaps.append(difference / abs(self.objective))
+        if self.optimality_gap is not None and not any(
+            math.isclose(self.optimality_gap, gap, rel_tol=1e-6, abs_tol=1e-12) for gap in expected_gaps
         ):
             raise ValueError("optimality_gap is inconsistent with objective and best_bound")
         return self
@@ -697,6 +744,10 @@ class JobSubmissionResponse(BaseModel):
     message: str
     problem_id: str
     storage_id: str
+    hardware: str | None = None
+    tier: str | None = None
+    hardware_label: str | None = None
+    allocation: str | None = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -719,6 +770,11 @@ class JobStatusResponse(BaseModel):
     completed_at: str | None = None
     compute_time_s: float | None = None
     solver_time_s: float | None = None
+    hardware: str | None = None
+    tier: str | None = None
+    hardware_label: str | None = None
+    allocation: str | None = None
+    credits_used: int | None = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
 

@@ -57,6 +57,8 @@ Self-couplings contribute to the offset because $s_i s_i=1$. Mirrored entries ag
 
 `IsingProblem.from_model(model, **compile_options)` is also available. A binary or supported encoded source model first compiles to QUBO, then converts to Ising. Its source snapshot retains the encodings, constraint penalties, variable order, source sense, and transformations. Native spin sources accept no binary-encoding options.
 
+JSON dumps represent fields as `[[index, coefficient], ...]` and couplings as `[[[left, right], coefficient], ...]`. Validation restores their indexed dictionaries.
+
 ## Evaluate and decode
 
 ```python
@@ -103,7 +105,7 @@ converted = qubo_to_ising(
 spin_energy = converted.energy([1, -1])
 ```
 
-The converter retains fields, couplings, offset, register size, names, bidirectional index/name maps, transformation records, and spin-sample validation. It interprets the QUBO dictionary exactly as stored: upper-triangular entries contain full interactions, while symmetric entries contain half on each mirrored position. `num_variables` preserves isolated trailing variables; otherwise it is inferred from the largest index. Conversion underflow that would erase a nonzero coefficient raises.
+The converter retains fields, couplings, offset, register size, names, bidirectional index/name maps, transformation records, and spin-sample validation. It interprets the QUBO dictionary exactly as stored: upper-triangular entries contain full interactions, while symmetric entries contain half on each mirrored position. `num_variables` preserves isolated trailing variables; otherwise it is inferred from the largest index. A diagonal coefficient that cannot be divided by two exactly, or an interaction that cannot be divided by four exactly, raises `InvalidQUBOError`.
 
 Conversion records describe a minimizing energy. `original_sense` records the source direction, and `source_objective()` restores that direction. `with_original_sense()` returns a new record with validated source sense. This convention belongs to conversion records; native `IsingProblem` coefficients use their declared source sense directly.
 

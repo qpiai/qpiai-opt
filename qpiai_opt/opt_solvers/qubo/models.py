@@ -6,16 +6,37 @@ import math
 import numbers
 from typing import Any, Dict, List, Literal, Optional, Tuple, Union
 
-from pydantic import BaseModel, ConfigDict, Field, PrivateAttr, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    PrivateAttr,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 from ..._numeric import is_finite_real
+from ..._validation import _coefficient_mapping
 from ..result_base import TimedSolveResult
+
+
+def _is_index_pair(key):
+    if type(key) is tuple and len(key) == 2 and type(key[0]) is int and type(key[1]) is int:
+        return True
+    return (
+        isinstance(key, tuple)
+        and len(key) == 2
+        and all(
+            isinstance(index, numbers.Integral) and not isinstance(index, bool) for index in key
+        )
+    )
 
 
 class QUBOProblem(BaseModel):
     """Validated QUBO problem specification for the platform.
 
-    The stored matrix is always fully symmetric. Set ``matrix_format="upper"``
+    The stored matrix is symmetric when each interaction can be split exactly. Set ``matrix_format="upper"``
     when supplying direct polynomial coefficients; off-diagonal values are then
     split equally across their two symmetric matrix positions.
     """
@@ -30,6 +51,7 @@ class QUBOProblem(BaseModel):
     variable_names: Optional[Tuple[str, ...]] = None
     qubo_dict: Dict[Tuple[int, int], float]
     _source_model: Any = PrivateAttr(default=None)
+    _compiled_terms: tuple | None = PrivateAttr(default=None)
 
     model_config = ConfigDict(extra="forbid")
 
@@ -50,7 +72,7 @@ class QUBOProblem(BaseModel):
             raise TypeError("from_model expects a qpiai_opt.opt_modeller.Model")
         with model._compilation_transaction():
             qubo, compiled_offset = model.to_qubo_dict(
-                matrix_format="symmetric",
+                matrix_format="upper",
                 **compile_options,
             )
             if model.sense == "MAX":
@@ -62,6 +84,7 @@ class QUBOProblem(BaseModel):
             problem = cls(
                 num_variables=len(model.qubo_variable_names),
                 qubo_dict=source_qubo,
+                matrix_format="upper",
                 max_evaluations=max_evaluations,
                 solver_config=solver_config,
                 offset=source_offset,
@@ -71,7 +94,16 @@ class QUBOProblem(BaseModel):
             from copy import deepcopy
 
             problem._source_model = deepcopy(model)
+            problem._compiled_terms = problem._term_state(copy=True)
             return problem
+
+    def _term_state(self, *, copy=False):
+        qubo = self.qubo_dict.copy() if copy else self.qubo_dict
+        return self.num_variables, self.matrix_format, self.variable_names, self.sense, self.offset, qubo
+
+    @field_serializer("qubo_dict", when_used="json")
+    def serialize_qubo(self, value) -> list[tuple[tuple[int, int], float]]:
+        return list(value.items())
 
     @field_validator("matrix_format", mode="before")
     @classmethod
@@ -113,38 +145,24 @@ class QUBOProblem(BaseModel):
     def validate_raw_qubo(cls, value):
         if not isinstance(value, dict):
             return value
-        qubo = value.get("qubo_dict")
+        qubo = _coefficient_mapping(value.get("qubo_dict"), "qubo_dict")
         if not isinstance(qubo, dict):
             raise ValueError("qubo_dict must be a dictionary")
         offset = value.get("offset", 0.0)
         if not is_finite_real(offset):
             raise ValueError("offset must be a finite real number")
         for key, coefficient in qubo.items():
-            if (
-                not isinstance(key, tuple)
-                or len(key) != 2
-                or any(
-                    not isinstance(index, numbers.Integral) or isinstance(index, bool)
-                    for index in key
-                )
-            ):
+            if not _is_index_pair(key):
                 raise ValueError(f"QUBO key {key!r} must be a pair of integer indices")
             if not is_finite_real(coefficient):
                 raise ValueError(f"QUBO coefficient for {key!r} must be finite")
-        return value
+        return {**value, "qubo_dict": qubo}
 
     @model_validator(mode="after")
     def validate_and_symmetrize(self):
         normalized = {}
         for key, coefficient in self.qubo_dict.items():
-            if (
-                not isinstance(key, tuple)
-                or len(key) != 2
-                or any(
-                    not isinstance(index, numbers.Integral) or isinstance(index, bool)
-                    for index in key
-                )
-            ):
+            if not _is_index_pair(key):
                 raise ValueError(f"QUBO key {key!r} must be a pair of integer indices")
             left, right = map(int, key)
             if not (0 <= left < self.num_variables and 0 <= right < self.num_variables):
@@ -153,12 +171,15 @@ class QUBOProblem(BaseModel):
                 raise ValueError(f"QUBO coefficient for {key!r} must be finite")
             normalized[(left, right)] = float(coefficient)
 
-        if self.matrix_format == "upper":
+        upper = self.matrix_format == "upper"
+        if upper:
             lower_keys = [key for key in normalized if key[0] > key[1]]
             if lower_keys:
                 raise ValueError(
                     f"Upper-triangular QUBO input contains lower-triangle keys: {lower_keys!r}"
                 )
+        if upper and all(left == right or (coefficient / 2) * 2 == coefficient
+                         for (left, right), coefficient in normalized.items()):
             symmetric = {}
             for (left, right), coefficient in normalized.items():
                 if coefficient == 0.0:
@@ -167,17 +188,14 @@ class QUBOProblem(BaseModel):
                     symmetric[(left, right)] = coefficient
                 else:
                     half = coefficient / 2.0
-                    if half == 0.0:
-                        raise ValueError(
-                            "QUBO symmetrization underflowed an off-diagonal "
-                            "coefficient; rescale the problem"
-                        )
                     symmetric[(left, right)] = half
                     symmetric[(right, left)] = half
             self.qubo_dict = symmetric
             self.matrix_format = "symmetric"
         else:
             for (left, right), coefficient in normalized.items():
+                if upper:
+                    break
                 if left == right or coefficient == 0.0:
                     continue
                 reverse = (right, left)
@@ -219,8 +237,12 @@ def _validated_qubo_problem(problem) -> QUBOProblem:
     """Return a fresh validated snapshot of a QUBO input."""
 
     if isinstance(problem, QUBOProblem):
-        validated = QUBOProblem.model_validate(problem.model_dump())
-        validated._source_model = problem._source_model
+        # Validation rebuilds the coefficient dict, so it need not be copied beforehand.
+        data = problem.model_dump(exclude={"qubo_dict"})
+        data["qubo_dict"] = problem.qubo_dict
+        validated = QUBOProblem.model_validate(data)
+        if problem._compiled_terms is not None and validated._term_state() == problem._compiled_terms:
+            validated._source_model, validated._compiled_terms = problem._source_model, problem._compiled_terms
         return validated
     return QUBOProblem.model_validate(problem)
 
@@ -284,6 +306,10 @@ class JobSubmissionResponse(BaseModel):
     status: Literal["pending", "running", "completed", "failed", "cancelled", "unknown"]
     message: str
     problem_id: Optional[str] = None
+    hardware: Optional[str] = None
+    tier: Optional[str] = None
+    hardware_label: Optional[str] = None
+    allocation: Optional[str] = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -308,6 +334,11 @@ class JobStatusResponse(BaseModel):
     completed_at: Optional[str] = None
     compute_time_s: Optional[float] = None
     solver_time_s: Optional[float] = None
+    hardware: Optional[str] = None
+    tier: Optional[str] = None
+    hardware_label: Optional[str] = None
+    allocation: Optional[str] = None
+    credits_used: Optional[int] = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
 

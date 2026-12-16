@@ -5,6 +5,7 @@ import math
 import numbers
 from collections import Counter
 from dataclasses import dataclass, field, replace
+from fractions import Fraction
 
 from .._numeric import finite_fsum, fsum_by_key, is_finite_real
 from .expressions import quicksum
@@ -435,6 +436,94 @@ def qubo_to_ising(
 ) -> QUBOToIsingConvert:
     """Convert ``E(x)`` to Ising form using ``x = (1 + s) / 2``."""
 
+    return _qubo_to_ising_data(
+        qubo, num_variables=num_variables, constant=constant, variable_names=variable_names,
+    )
+
+
+def _preserves_energy_order(source, error, *, spins=False):
+    """Certify strict preferences for a rounded binary or spin polynomial."""
+    denominator = max(value.denominator for value in itertools.chain(source.values(), error.values()))
+    exact = {term: int(value * denominator) for term, value in source.items()}
+    errors = {term: int(value * denominator) for term, value in error.items()}
+    # Source energies lie on a lattice. For spins both its spacing and the
+    # maximum change of a monomial between assignments double.
+    if sum(map(abs, errors.values())) < math.gcd(*exact.values()):
+        return True
+
+    labels = {variable for term in exact.keys() | errors.keys() for variable in term}
+    if len(labels) > 10:
+        return False
+    indices = {label: i for i, label in enumerate(labels)}
+    terms = [(sum(1 << indices[label] for label in term), exact.get(term, 0), errors.get(term, 0))
+             for term in exact.keys() | errors.keys()]
+    energies = []
+    for bits in range(1 << len(indices)):
+        before = after = 0
+        for mask, coefficient, delta in terms:
+            overlap = bits & mask
+            factor = 1 - 2 * (overlap.bit_count() % 2) if spins else int(overlap == mask)
+            before += coefficient * factor
+            after += (coefficient + delta) * factor
+        energies.append((before, after))
+    energies.sort()
+    # The largest rounded energy in each source tie group must stay below the
+    # smallest rounded energy in the next group.
+    return all(a == b or r < s for (a, r), (b, s) in zip(energies, energies[1:]))
+
+
+def _sum_conversion_coefficients(contributions, destination, *, quadratic=None, allow_rounded_fields=False):
+    if allow_rounded_fields:
+        return fsum_by_key(contributions)
+
+    groups = {}
+    for index, coefficient in contributions:
+        groups.setdefault(index, []).append(coefficient)
+    result = {}
+    residuals = {}
+    for index, terms in groups.items():
+        total = finite_fsum(terms)
+        if len(terms) > 1:
+            smallest = min((abs(value) for value in terms if value), default=math.inf)
+            residual = finite_fsum([*terms, -total])
+            if residual:
+                residuals[index] = sum(map(Fraction, terms), Fraction()) - Fraction(total)
+            if smallest <= math.ulp(total) and abs(residual) >= smallest:
+                raise InvalidQUBOError(
+                    f"Conversion to {destination} loses a coefficient contribution at {index!r}; "
+                    "solve the source representation directly"
+                )
+        result[index] = total
+    if residuals:
+        if destination == "Ising":
+            source = {(index,): Fraction(coefficient) + residuals.get(index, 0)
+                      for index, coefficient in result.items()}
+            source.update((key, Fraction(coefficient)) for key, coefficient in quadratic.items())
+            error = {(index,): -value for index, value in residuals.items()}
+        else:
+            source = {tuple(dict.fromkeys(key)): (Fraction(coefficient) + residuals.get(key, 0))
+                      * (1 if key[0] == key[1] else 2) for key, coefficient in result.items()}
+            error = {(key[0],): -value for key, value in residuals.items()}
+        if not _preserves_energy_order(source, error, spins=destination == "Ising"):
+            raise InvalidQUBOError(
+                f"Conversion to {destination} cannot certify source energy ordering at binary64 precision; "
+                "solve the source representation directly"
+            )
+    return result
+
+
+def _conversion_offset(contributions, destination, *, allow_rounded=False):
+    offset = finite_fsum(contributions)
+    if not allow_rounded:
+        smallest = min((abs(value) for value in contributions if value), default=math.inf)
+        if smallest <= math.ulp(offset) and abs(finite_fsum([*contributions, -offset])) >= smallest:
+            raise InvalidQUBOError(f"Conversion to {destination} loses an energy offset contribution in binary64")
+    return offset
+
+
+def _qubo_to_ising_data(
+    qubo, *, num_variables=None, constant=0.0, variable_names=None, allow_rounded_fields=False, allow_rounded_offset=False,
+):
     canonical, inferred = _canonical_qubo(qubo)
     count = _validated_variable_count(num_variables, inferred)
     if variable_names is None:
@@ -447,24 +536,26 @@ def qubo_to_ising(
     for (left, right), coefficient in canonical.items():
         if left == right:
             field = coefficient / 2.0
-            if coefficient != 0.0 and field == 0.0:
+            if field * 2.0 != coefficient:
                 raise InvalidQUBOError(
-                    "QUBO-to-Ising conversion underflowed a linear coefficient; rescale the model"
+                    "QUBO-to-Ising conversion cannot represent a linear coefficient; rescale the model"
                 )
             linear_contributions.append((left, field))
             offset_contributions.append(field)
         else:
             coupling = coefficient / 4.0
-            if coefficient != 0.0 and coupling == 0.0:
+            if coupling * 4.0 != coefficient:
                 raise InvalidQUBOError(
-                    "QUBO-to-Ising conversion underflowed a coupling; rescale the model"
+                    "QUBO-to-Ising conversion cannot represent a coupling; rescale the model"
                 )
             quadratic[(left, right)] = coupling
             linear_contributions.extend(((left, coupling), (right, coupling)))
             offset_contributions.append(coupling)
     try:
-        linear = fsum_by_key(linear_contributions)
-        offset = finite_fsum(offset_contributions)
+        linear = _sum_conversion_coefficients(
+            linear_contributions, "Ising", quadratic=quadratic, allow_rounded_fields=allow_rounded_fields,
+        )
+        offset = _conversion_offset(offset_contributions, "Ising", allow_rounded=allow_rounded_fields or allow_rounded_offset)
     except OverflowError as exc:
         raise InvalidQUBOError("QUBO-to-Ising coefficient aggregation overflowed") from exc
     return QUBOToIsingConvert(
@@ -562,10 +653,10 @@ def ising_to_qubo(
         )
         offset_contributions.append(coefficient)
     try:
-        offset = finite_fsum(offset_contributions)
+        offset = _conversion_offset(offset_contributions, "QUBO")
         qubo = {
             key: (2.0 if key[0] == key[1] else 4.0) * coefficient
-            for key, coefficient in fsum_by_key(qubo_contributions).items()
+            for key, coefficient in _sum_conversion_coefficients(qubo_contributions, "QUBO").items()
         }
         if any(not math.isfinite(coefficient) for coefficient in qubo.values()):
             raise OverflowError("scaled QUBO coefficient is not finite")
@@ -727,6 +818,21 @@ class HUBOToQUBOConvert:
         return value
 
 
+def _certify_quadratization(source, projected_error, variation, strength, rounding):
+    # Correcting all auxiliaries removes at least one full penalty on any
+    # inconsistent assignment. Rounding can improve its relative energy by at
+    # most the sum of the absolute coefficient errors.
+    if strength - variation <= rounding:
+        raise ModelCompilationError(
+            "Quadratization rounding can invalidate its product penalty; solve the HUBO directly or rescale it"
+        )
+    if projected_error and not _preserves_energy_order(source, projected_error):
+        raise ModelCompilationError(
+            "Quadratization cannot certify source energy ordering at binary64 precision; "
+            "solve the HUBO directly or rescale it"
+        )
+
+
 def hubo_to_qubo(
     polynomial,
     *,
@@ -764,16 +870,46 @@ def hubo_to_qubo(
     auxiliary_products = {}
     auxiliary_order = []
 
+    # Product substitution preserves the original support of each monomial.
+    # Only terms originally above degree two can depend on auxiliary values.
+    higher_order = [abs(coefficient) for term, coefficient in working.items() if len(term) > 2]
+    try:
+        objective_range = math.fsum(higher_order)
+        minimum_safe = objective_range + max(1.0, objective_range * 1e-6)
+        if not math.isfinite(minimum_safe):
+            raise OverflowError
+    except OverflowError as exc:
+        raise ModelCompilationError("HUBO coefficient range overflowed; rescale the polynomial") from exc
+    if strength is None:
+        # Keep two low significand bits available for the multiplier 3.
+        try:
+            grid = math.ldexp(1.0, math.frexp(minimum_safe)[1] - 51)
+            strength = math.ceil(minimum_safe / grid) * grid
+            if not math.isfinite(strength):
+                raise OverflowError
+        except (OverflowError, ValueError) as exc:
+            raise ModelCompilationError("Quadratization strength exceeds the float range; rescale the polynomial") from exc
+    elif not is_finite_real(strength) or float(strength) < minimum_safe:
+        raise ModelCompilationError(f"Quadratization strength must be at least {minimum_safe:.12g}")
+    strength = float(strength)
+    exact_strength = Fraction(strength)
+
     while any(len(term) > 2 for term in working):
         frequencies = Counter()
         for term in working:
             if len(term) > 2:
                 frequencies.update(itertools.combinations(term, 2))
-        maximum_frequency = max(frequencies.values())
-        pair = min(
-            (pair for pair, count in frequencies.items() if count == maximum_frequency),
-            key=lambda value: (_label_key(value[0]), _label_key(value[1])),
-        )
+        # Prefer a pair whose penalty can be added without changing a source
+        # coefficient. Among equally safe pairs retain maximum product reuse.
+        def pair_priority(pair):
+            coefficient = working.get(pair, 0.0)
+            merged = strength + coefficient
+            rounded = bool(coefficient) and (
+                not math.isfinite(merged) or Fraction(merged) != exact_strength + Fraction(coefficient)
+            )
+            return rounded, -frequencies[pair], _label_key(pair[0]), _label_key(pair[1])
+
+        pair = min(frequencies, key=pair_priority)
         suffix = len(auxiliary_order)
         auxiliary = f"{auxiliary_prefix}_{suffix}"
         while auxiliary in used_labels:
@@ -794,35 +930,37 @@ def hubo_to_qubo(
                 reduced_contributions.append((term, coefficient))
         working = _aggregate_polynomial_terms(reduced_contributions)
 
-    try:
-        objective_range = math.fsum(
-            abs(coefficient) for term, coefficient in working.items() if term
-        )
-    except OverflowError as exc:
-        raise ModelCompilationError(
-            "HUBO coefficient range overflowed; rescale the polynomial"
-        ) from exc
-    minimum_safe = max(
-        1.0,
-        objective_range + max(1.0, objective_range * 1e-6),
-    )
-    if strength is None:
-        strength = minimum_safe
-    elif not is_finite_real(strength) or float(strength) < minimum_safe:
-        raise ModelCompilationError(f"Quadratization strength must be at least {minimum_safe:.12g}")
-    strength = float(strength)
-
-    penalty_contributions = list(working.items())
+    product_support = {}
+    penalty_weights = Counter()
     for auxiliary, (left, right) in auxiliary_products.items():
-        penalty_contributions.extend(
-            (
-                ((left, right), strength),
-                ((left, auxiliary), -2.0 * strength),
-                ((right, auxiliary), -2.0 * strength),
-                ((auxiliary,), 3.0 * strength),
-            )
+        product_support[auxiliary] = (*product_support.get(left, (left,)), *product_support.get(right, (right,)))
+        penalty_weights.update({_term_key((left, right)): 1, _term_key((left, auxiliary)): -2,
+                                _term_key((right, auxiliary)): -2, (auxiliary,): 3})
+
+    residuals = Counter()
+    rounding = Fraction()
+    penalties = {multiplier: multiplier * exact_strength for multiplier in set(penalty_weights.values())}
+    for term, multiplier in penalty_weights.items():
+        source_coefficient = working.get(term, 0.0)
+        try:
+            exact = penalties[multiplier]
+            if source_coefficient:
+                exact += Fraction(source_coefficient)
+            represented = float(exact)
+        except OverflowError as exc:
+            raise ModelCompilationError("Quadratization coefficients overflowed; rescale the polynomial") from exc
+        working[term] = represented
+        residual = Fraction(represented) - exact
+        if residual:
+            rounding += abs(residual)
+            source_term = _term_key(v for label in term for v in product_support.get(label, (label,)))
+            residuals[source_term] += residual
+    if rounding:
+        _certify_quadratization(
+            {term: Fraction(sign * value) for term, value in source.items() if term},
+            {term: error for term, error in residuals.items() if error},
+            sum(map(Fraction, higher_order)), exact_strength, rounding,
         )
-    working = _aggregate_polynomial_terms(penalty_contributions)
 
     variable_names = original_variables + tuple(auxiliary_order)
     index = {name: position for position, name in enumerate(variable_names)}

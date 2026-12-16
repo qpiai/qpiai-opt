@@ -45,18 +45,18 @@ token_record = client.get_api_key()
 | Method | Return |
 | --- | --- |
 | `verify_api_key(api_key=None)` | Raw verification dictionary from the platform. The optional key is verified without changing `client.api_key`. |
-| `me(timeout=None)` | Raw authenticated-user dictionary. |
+| `me(timeout=None)` | Authenticated-user dictionary. The SDK removes the subscription plan's price fields (`amount`, `currency_prices`, `gst_amount`, `price_per_seat`, `price_per_seat_currency_prices`, `total_prices`) from the returned copy. |
 | `get_api_key()` | Raw access-token record. |
 | `regenerate_api_key()` | Raw new-token record. |
 | `health()` | Checks authenticated `/users/me` with a five-second request timeout; returns `True` for a successful HTTP status or `False` on request/API failure. |
 
 Token-returning dictionaries can contain secret material. Do not log, commit, or attach them to exception telemetry.
 
-Methods returning JSON records validate the response's required object or array shape. Object endpoints reject arrays and scalars, list endpoints reject objects, and invalid JSON raises `APIError` with the HTTP status when available. Nested required objects, such as an uploaded storage record, also fail closed when missing.
+Methods returning JSON records validate the response's required object or array shape. Object endpoints reject arrays and scalars, list endpoints reject objects, and invalid JSON raises `APIError` with the HTTP status when available. A missing nested object, such as the storage record of an upload, also raises `APIError`.
 
 ## Organizations and collaboration
 
-The secret-token middleware authorizes normal collaboration routes. Root-only global listing and organization creation are not exposed.
+The API key authorizes the operations below according to the caller's role. Creating an organization and listing all organizations are not available through the client.
 
 ### Organization and invitations
 
@@ -79,7 +79,7 @@ Bulk invitations require an actual nonempty list of dictionaries, each containin
 
 ### Workspaces
 
-| Method | Return / behavior |
+| Method | Return / behaviour |
 |---|---|
 | `create_workspace(organization_id, name=..., description="")` | `Workspace`; the authenticated user is sent as the required owner |
 | `get_workspace`, `update_workspace`, `delete_workspace` | `Workspace`, `Workspace`, confirmation dictionary |
@@ -94,7 +94,7 @@ Bulk workspace membership accepts an actual nonempty `list[str]` of nonempty str
 
 ### Projects and experiments
 
-| Method | Return / behavior |
+| Method | Return / behaviour |
 |---|---|
 | `create_project(workspace_id, name=..., description="")` | `Project`; server assigns authenticated owner |
 | `get_project`, `update_project`, `delete_project` | `Project`, `Project`, confirmation dictionary |
@@ -129,7 +129,7 @@ Every submitted job requires an experiment ID. Selection order is:
 experiment_id = client.resolve_experiment("Benchmarks")
 ```
 
-`resolve_experiment()` requests an exact name within the authenticated organization. Successful resolutions are cached by name on the client. A missing `experiment_id` in the lookup response raises `APIError`.
+`resolve_experiment()` requests an exact name within the authenticated organization. The experiment must already exist; an unknown name raises `APIError`. Use `create_experiment()` to create one. Successful resolutions are cached by name on the client. A missing `experiment_id` in the lookup response raises `APIError`.
 
 ## Problems
 
@@ -140,6 +140,7 @@ problem = client.create_problem(
         "method": "QUBO",
         "qubo_dict": {"0,0": -1.0},
         "num_variables": 1,
+        "max_evaluations": 1000,
     }
 )
 
@@ -149,7 +150,7 @@ updated = client.update_problem(problem.id, {"name": "Renamed problem"})
 confirmation = client.delete_problem(problem.id)
 ```
 
-`create_problem()` requires a dictionary with non-empty `name` and `method`. Method-specific payload fields are passed to the platform. High-level solvers should be preferred for QUBO/HUBO/MILP creation because they validate and serialize those fields.
+`create_problem()` requires a dictionary with non-empty `name` and `method`. Method-specific payload fields are passed to the platform, which requires a positive `max_evaluations` for QUBO problems. High-level solvers should be preferred for QUBO/HUBO/MILP creation because they validate and serialize those fields.
 
 Returns:
 
@@ -166,7 +167,12 @@ resources = client.list_solvers(method="QUBO", active_only=True)
 resource = client.get_solver(resources[0].id)
 ```
 
-`list_solvers()` returns `list[ComputeResource]`. `method` filters by problem class, such as `"QUBO"`, `"HUBO"`, or `"MILP"`.
+`list_solvers()` returns `list[ComputeResource]`. `method` filters by problem class, such as `"QUBO"`, `"HUBO"`, or `"MILP"`. `hardware="qpu"` returns the quantum devices; pass a device's `device_name` to `QuantumRun(device_name=...)` for [QPU execution](quantum-optimization.md#qpu-execution-on-qpiai-opt). The platform lists only devices that are in service, so a device under maintenance is absent and an empty list is a normal answer. CPU and GPU are solver tiers rather than separate resources, so `hardware="cpu"` and `"gpu"` are rejected here; choose them with `hardware=` when solving.
+
+```python
+for device in client.list_solvers(hardware="qpu"):
+    print(device.device_name, device.backend_name, device.credits_per_second)
+```
 
 `active_only=True` retains resources whose status is `"active"` ignoring case. Resource availability and allocation can change between discovery and submission; a discovered record is not a reservation.
 
@@ -197,7 +203,14 @@ scheduled = client.schedule_job(
 )
 ```
 
-`scheduled_at` must be an ISO 8601 timestamp with an explicit timezone. Direct `submit_job(..., scheduled_at=...)` sets the platform scheduling fields; `schedule_job()` uses the dedicated scheduling endpoint.
+`hardware` (`"auto"`, `"cpu"`, or `"gpu"`) and `tier` (`"auto"` or a tier name such as `"T1"`) restrict where the platform runs a classical job; both default to the platform's own routing, and `"auto"` sends no restriction. A tier runs on one kind of hardware, so `tier="T5"` alone also fixes the hardware, and a `hardware` that does not match the tier is rejected. The platform decides whether the account may use the requested hardware or tier and rejects the job with `APIError` otherwise; the SDK never switches to another tier or retries. Tier names are not case-sensitive.
+
+```python
+gpu_submission = client.submit_job(problem.id, method="QUBO", hardware="gpu")
+tier_submission = client.submit_job(problem.id, method="QUBO", tier="T2")
+```
+
+`scheduled_at` is an ISO 8601 string with an explicit timezone (a trailing `Z` is accepted) or a timezone-aware `datetime`. `schedule_job()` uses the dedicated scheduling endpoint, which requires the time to be at least 10 minutes in the future; an earlier time is rejected before the request. `schedule_job()` accepts the same `hardware` and `tier` arguments. Direct `submit_job(..., scheduled_at=...)` sets the platform scheduling fields; its time must be in the future, which is checked before the request.
 
 Both methods return an acknowledgement with `.message`, optional `.expected_run_at`, and the new `.job`:
 
@@ -228,15 +241,22 @@ experiment_jobs = client.list_experiment_jobs(
 )
 ```
 
-`get_job()` returns `Job`. List methods return a pagination response containing `.jobs`, `.pagination`, and optional aggregate execution/credit totals. `status` accepts `JobStatus.PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, or `CANCELLED`, or the corresponding lowercase strings. Surrounding whitespace is ignored; uppercase strings, `"unknown"`, and other values are rejected. `period` and `compute_resource_id` must be nonempty strings when supplied.
+`get_job()` returns `Job`. List methods return a pagination response containing `.jobs`, `.pagination`, and optional aggregate execution/credit totals. `status` accepts `JobStatus.PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, or `CANCELLED`, or the corresponding strings in any case. Each matches the platform's raw state of that name, so `"pending"` lists jobs awaiting dispatch now; `"scheduled"` lists jobs waiting for their scheduled time and `"cancel_requested"` jobs whose cancellation is in progress, which `normalized_status` reports as pending and running. Surrounding whitespace is ignored; `"unknown"` and other values are rejected. `compute_resource_id` must be a UUID.
 
-Job-list `period` filters use job creation time: `daily` starts at the current UTC day's boundary, `weekly` starts seven days before the request, and `monthly` starts one calendar month before the request. Omit `period` for all dates. The SDK strips whitespace but does not validate these choices; other strings apply no time filter. `compute_resource_id` filters `list_jobs()` and `list_experiment_jobs()`. The problem-job endpoint does not apply this filter, although `list_problem_jobs()` accepts the argument.
+`list_jobs()` also filters by `method` (such as `"QUBO"`), `tier` (such as `"T5"`; QPU jobs carry the tier `"QPU"`), and `search`, which matches part of a job's name or ID. The platform applies every filter before paging, and a page with no matches is empty:
+
+```python
+gpu_runs = client.list_jobs(method="QUBO", tier="T5", status="completed")
+portfolio_runs = client.list_jobs(search="portfolio")
+```
+
+Job-list `period` filters use job creation time: `daily` starts at the current UTC day's boundary, `weekly` starts seven days before the request, and `monthly` starts one calendar month before the request. Omit `period` for all dates. The SDK ignores case and surrounding whitespace and rejects other values. `compute_resource_id` filters `list_jobs()` and `list_experiment_jobs()`. Each endpoint supports only its own filters, and the SDK rejects the others rather than ignore them: `list_problem_jobs()` accepts `page`, `page_size`, `period`, and `status`; `list_experiment_jobs()` adds `compute_resource_id`; only `list_jobs()` takes `method`, `tier`, and `search`. Job lists have no hardware filter.
 
 ## Credit usage and allocations
 
 Platform usage charges are based on compute time (`compute_time_s`), not solver time (`solver_time_s`). Credit usage reports contain the service-recorded charges.
 
-Credit information is read-only account information. A completed or retrieved `Job` exposes `credits_used` and `credits_reserved` when the platform supplies them. Period reports and current allocations are available through the same authenticated client:
+Credit information is read-only account information. A completed or retrieved `Job` exposes `credits_used` and `credits_reserved` when the platform supplies them. `ComputeResource.credits_per_second` is the resource's `usage_rate` in credits per billed second of job execution time: QPU jobs bill at this rate, and a classical job bills at its solver tier's own rate when the platform sets one for that tier, otherwise at this rate. Solver-tier rates are not available to API keys. Period reports and current allocations are available through the same authenticated client:
 
 ```python
 job = client.get_job(submission.job.id)
@@ -264,7 +284,7 @@ The methods are:
 
 `period` accepts `daily`, `weekly`, `monthly`, or `yearly`. Set `by_resource=True` to receive one `CreditResourceUsage` record per compute resource; the SDK checks that those records add up to the report total. `CreditUsage.jobs` contains typed job identifiers, statuses, resource names, execution times, and credits used when present.
 
-For a quota, `capacity_credits` is the platform's enforceable allocation (`total_credits` for an organization quota, otherwise `allocated_credits`) and `remaining_credits` is that capacity minus `used_credits`. `remaining_credits` reports the balance before reservations. The platform also accounts for `reserved_credits` when deciding whether a new job can run. A quota with inconsistent values is rejected rather than presented as a misleading balance. Access to another user, workspace, or organization is still controlled by the platform; an authorization error is returned as `AuthenticationError` or `APIError`.
+For a quota, `capacity_credits` is the platform's enforceable allocation (`total_credits` for an organization quota, otherwise `allocated_credits`) and `remaining_credits` is that capacity minus `used_credits`. `remaining_credits` reports the balance before reservations. The platform also accounts for `reserved_credits` when deciding whether a new job can run. A quota with inconsistent values is rejected rather than presented as a misleading balance. Access to another user, workspace, or organization is still controlled by the platform; a request without access raises `APIError`.
 
 Cancel a job with:
 
@@ -300,12 +320,12 @@ completed_job = client.wait_for_job(
 )
 ```
 
-Behavior:
+Behaviour:
 
 - reads the current job before opening the stream;
 - makes at most three SSE connection attempts, with bounded exponential backoff after transient failures;
-- falls back to polling;
-- never schedules a sleep beyond the total `timeout`;
+- verifies terminal notifications against the job endpoint and polls while that endpoint reports an active state;
+- bounds the caller's wait by the total `timeout`, including while an HTTP response is in progress;
 - returns a completed `Job`;
 - raises `JobFailedError` or `JobCancelledError` for those terminal states;
 - raises `TimeoutError` when the monitoring budget is exhausted;
@@ -316,6 +336,8 @@ Set `use_sse=False` for polling only.
 Transient HTTP statuses are `408`, `425`, `429`, `500`, `502`, `503`, and `504`; other API errors propagate. Request exceptions can also trigger retry or polling fallback. Monitoring retries do not submit another job. See the [timeout contract](#timeouts) for in-flight request behaviour at the budget boundary.
 
 ## Storage and result extraction
+
+`upload_file()` rejects a file larger than 250 MiB, the platform's upload limit, before sending it; a gzip-compressed `.lp.gz` or `.mps.gz` model is usually far smaller. Whether a model fits the selected tier's file and structural capacity is decided by the platform when the job is submitted, and its rejection is raised as `APIError`.
 
 ```python
 from pathlib import Path
@@ -332,10 +354,11 @@ storage = client.upload_file(
 
 The return is the platform's nested `storage` dictionary. The client validates that this is a dictionary, but does not validate individual storage fields. The platform's storage identifier is conventionally `ID`; validate that value before passing it to another operation. High-level MILP submission performs its own storage-ID validation.
 
-Download a JSON object by storage ID or S3 path:
+Download a stored JSON result by its storage ID, which a completed job can hold in `server_response_id`, or by its S3 path:
 
 ```python
-by_id = client.download_result_by_id(storage["ID"], timeout=60)
+if completed_job.server_response_id:
+    by_id = client.download_result_by_id(completed_job.server_response_id, timeout=60)
 by_path = client.download_result("s3://bucket/key", timeout=60)
 ```
 
@@ -344,9 +367,10 @@ The timeout applies separately to the platform request that obtains the presigne
 `extract_result(job)` handles all supported result locations:
 
 1. inline `job.server_response`;
-2. `job.server_response_id`;
-3. an inline `s3://...` string;
-4. JSON encoded as a string.
+2. the job's own record, for a job from `list_jobs()`, whose listing leaves the stored result empty;
+3. `job.server_response_id`;
+4. an inline `s3://...` string;
+5. JSON encoded as a string.
 
 If the decoded value has a dictionary/list under `result` or `results`, that inner value is returned. Otherwise the decoded value is returned unchanged. Class-specific solvers require a completed job to contain a valid result object. A completed lifecycle state with no retrievable result raises instead of producing a partial solve result.
 
@@ -375,7 +399,9 @@ Job wait timeouts set a monitoring budget:
 - `HUBOSolver.solve(timeout=...)`;
 - `MILPSolver.solve(timeout=...)`.
 
-The waiter checks its monotonic budget between operations and bounds requested sleeps and request timeouts by the remaining time. An in-flight request can still finish after that budget, so the value is not a strict wall-clock cancellation deadline. It does not cancel the platform job.
+Every timeout must be finite, positive, and below `threading.TIMEOUT_MAX`, the operating system's limit.
+
+`wait_for_job()` uses a monotonic deadline. When it expires, the caller receives `TimeoutError`. An in-flight HTTP read can finish in the background. The monitor stops retrying and closes the event stream once it can resume. The platform job continues independently.
 
 A request timeout raises `requests.Timeout`; a streamed read can instead surface a Requests connection error. Budget exhaustion in the job waiter raises the built-in `TimeoutError`.
 
@@ -383,7 +409,7 @@ A request timeout raises `requests.Timeout`; a streamed read can instead surface
 
 Do not automatically retry a failed submission without determining whether the platform accepted it. A transport failure or HTTP 408, 425, 429, or server error can occur after record creation.
 
-High-level solver behavior:
+High-level solver behaviour:
 
 - definitive non-transient 4xx rejection triggers best-effort cleanup of SDK-created problem records;
 - MILP also attempts cleanup of SDK-owned uploaded storage after definitive rejection;
@@ -419,6 +445,9 @@ payload = job.model_dump(mode="json")
 | `created_at`, `updated_at`, `cancelled_at` | datetime or `None` | Platform timestamps. |
 | `cancellation_reason` | `str \| None` | Cancellation detail when supplied. |
 | `credits_used`, `credits_reserved` | `int \| None` | Non-negative charged and reserved credits when supplied. |
+| `compute_resource_id` | `str \| None` | Resource the job was assigned to. |
+| `hardware`, `solver_tier`, `hardware_label`, `execution_mode` | `str \| None` | Hardware category, solver tier (`"QPU"` for quantum jobs), hardware description, and shared or dedicated allocation, as the platform recorded them. |
+| `qos_job_ids` | `list[str]` | IDs of the device jobs that a QPU job started, in submission order; empty otherwise. |
 
 `job.normalized_status` maps the raw `status` to `JobStatus.PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`, or `UNKNOWN`. It does not modify the raw field.
 
@@ -437,6 +466,7 @@ payload = job.model_dump(mode="json")
 | `ComputeResource` | `id` | `str` | Opaque deployment identifier. |
 |  | `backend_name`, `type`, `device_name`, `status` | `str \| None` | Backend, solver class, device label, and availability state. |
 |  | `usage_rate` | `float \| None` | Non-negative platform-supplied usage rate. |
+|  | `credits_per_second` | `float \| None` | Property: `usage_rate` read as credits per billed second of job execution time. |
 | `CreditUsageJob` | `job_id`, `credits_used` | `str`, `int` | Job identifier and non-negative charged credits. |
 |  | `name`, `user_name`, `device_name`, `method`, `status` | `str \| None` | Display and execution metadata. |
 |  | `compute_resource_id`, `compute_backend` | `str \| None` | Resource identifier and backend. |
@@ -497,7 +527,8 @@ Common failures are:
 | Exception/message | Cause | Action |
 | --- | --- | --- |
 | `ValueError: API key is missing / invalid. Get a valid API key by registering at https://opt.qpiai.tech/` | Missing or empty credential at client construction. | Load a key from a secret manager and keep it outside logs. |
-| `AuthenticationError` | The platform rejected the credential. | Replace/revoke the key; do not retry the same key indefinitely. |
+| `AuthenticationError` | The platform rejected the key. | Replace the key; repeating the request with the same key cannot succeed. |
+| `APIError` with `status_code=401` | The key is valid but has no access to the requested record. | Use an ID that the account can access, or ask its administrator for access. |
 | `APIError: ... returned invalid JSON` | An object/array endpoint returned a non-JSON body. | Preserve the status and response context and report the platform failure. |
 | `APIError: ... expected a JSON object` / `... array` | The response shape contradicts the endpoint contract. | Treat the response as invalid; do not guess a wrapper. |
 | `requests.Timeout` | One HTTP exchange exceeded its request timeout. | Reconcile a submission before retrying; retry read-only calls within an application deadline. |

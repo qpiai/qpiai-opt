@@ -5,6 +5,7 @@ from __future__ import annotations
 import itertools
 import math
 import numbers
+import re
 from collections.abc import Mapping, Sequence
 from fractions import Fraction
 from types import MappingProxyType
@@ -14,6 +15,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    WithJsonSchema,
     field_serializer,
     field_validator,
     model_validator,
@@ -21,6 +23,7 @@ from pydantic import (
 from typing_extensions import TypeAliasType
 
 from .._numeric import is_finite_real
+from .._validation import _STRIP_WHITESPACE, _padded_token
 from ..opt_solvers.result_base import SolveInfo, TimedSolveResult
 
 _JsonValue = TypeAliasType(
@@ -84,16 +87,33 @@ def _normalize_json_value(value: Any, containers: set[int] | None = None) -> _Js
         containers.remove(identity)
 
 
+_NonblankText = Annotated[str, Field(pattern="[^" + _STRIP_WHITESPACE[1:])]
+
+
 class QuantumRun(BaseModel):
     """Execution settings shared by all gate-based optimization algorithms."""
 
     shots: int = Field(default=1024, strict=True, gt=0)
-    experiment_name: str | None = None
+    experiment_name: _NonblankText | None = None
     timeout: float | None = Field(default=None, gt=0, allow_inf_nan=False)
     seed: int | None = Field(default=None, strict=True, ge=0, le=2**32 - 1)
-    device_name: str | None = None
+    device_name: _NonblankText | None = None
+    sample_selection: Annotated[
+        Literal["best", "most_likely"],
+        WithJsonSchema({"type": "string", "pattern": _padded_token(
+            "[Bb][Ee][Ss][Tt]|[Mm][Oo][Ss][Tt][_-][Ll][Ii][Kk\u212a][Ee][Ll][Yy]"
+        )}, mode="validation"),
+    ] = "best"
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
+
+    @field_validator("sample_selection", mode="before")
+    @classmethod
+    def validate_sample_selection(cls, value):
+        normalized = value.strip().lower().replace("-", "_") if isinstance(value, str) else None
+        if normalized not in {"best", "most_likely"}:
+            raise ValueError("sample_selection must be 'best' or 'most_likely'")
+        return normalized
 
     @field_validator("experiment_name", mode="before")
     @classmethod
@@ -306,19 +326,42 @@ class XYMixer(BaseModel):
         return tuple(edges)
 
 
+def _parse_exact_objective(value):
+    if not isinstance(value, str) or re.fullmatch(r"-?[0-9]+(?:/[1-9][0-9]*)?", value) is None:
+        raise ValueError("exact_objective must be an integer or rational string")
+    return Fraction(value)
+
+
 class QuantumSample(BaseModel):
     """One computational-basis candidate observed during optimization."""
 
     bitstring: str
-    count: int = Field(strict=True, ge=0)
+    count: int = Field(strict=True, gt=0)
     probability: float = Field(ge=0, le=1, allow_inf_nan=False)
     internal_energy: float
     objective: float | None = None
+    exact_objective: str | None = Field(
+        default=None, description="Exact source objective used to rank measured solutions."
+    )
     feasible: bool | None = None
     solution: list[int | float] | None = None
     variable_assignment: dict[str, int | float] | None = None
 
     model_config = ConfigDict(extra="forbid", frozen=True)
+
+    @model_validator(mode="after")
+    def validate_exact_objective(self):
+        if self.exact_objective is not None:
+            try:
+                matches = float(_parse_exact_objective(self.exact_objective)) == self.objective
+            except OverflowError:
+                matches = False
+            if not matches:
+                raise ValueError("objective must be the float representation of exact_objective")
+        return self
+
+    def _objective_for_comparison(self):
+        return Fraction(self.exact_objective) if self.exact_objective is not None else self.objective
 
     @field_validator("bitstring", mode="before")
     @classmethod
@@ -379,6 +422,7 @@ class LogicalCircuitInfo(BaseModel):
     depth: int = Field(strict=True, ge=0)
     size: int = Field(strict=True, ge=0)
     gate_counts: dict[str, Annotated[int, Field(strict=True, ge=0)]]
+    num_qubits: int | None = Field(default=None, strict=True, ge=0)
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -400,7 +444,7 @@ class LogicalCircuitInfo(BaseModel):
 class QuantumDiagnostics(BaseModel):
     """Execution and optimizer diagnostics for gate-based optimization."""
 
-    algorithm: str
+    algorithm: Literal["QAOA", "VQE", "SamplingVQE", "ADAPTQAOA", "RecursiveQAOA"]
     backend: str
     shots: int = Field(strict=True, gt=0)
     optimizer: str | None = None
@@ -411,7 +455,12 @@ class QuantumDiagnostics(BaseModel):
     parameter_history: list[list[float]] = Field(default_factory=list)
     counts: dict[str, int] = Field(default_factory=dict)
     candidates: list[QuantumSample] = Field(default_factory=list)
+    sample_selection: Literal["best", "most_likely"] = "best"
+    sense: Literal["MIN", "MAX"] | None = None
+    best_sample: QuantumSample | None = None
+    most_likely_sample: QuantumSample | None = None
     job_ids: list[str] = Field(default_factory=list)
+    qos_job_ids: list[str] = Field(default_factory=list)
     logical_circuit: LogicalCircuitInfo | None = None
     qpu_metadata: list[dict[str, _JsonValue]] = Field(default_factory=list)
     transformations: list[dict[str, _JsonValue]] = Field(default_factory=list)
@@ -419,7 +468,7 @@ class QuantumDiagnostics(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    @field_validator("algorithm", "backend", "optimizer", mode="before")
+    @field_validator("backend", "optimizer", mode="before")
     @classmethod
     def validate_text(cls, value, info):
         if value is None and info.field_name == "optimizer":
@@ -468,19 +517,134 @@ class QuantumDiagnostics(BaseModel):
                 normalized[bitstring] = count
         return normalized
 
-    @field_validator("job_ids", mode="before")
+    @field_validator("job_ids", "qos_job_ids", mode="before")
     @classmethod
-    def validate_job_ids(cls, value):
+    def validate_job_ids(cls, value, info):
         if not isinstance(value, (list, tuple)) or any(
             not isinstance(item, str) or not item.strip() for item in value
         ):
-            raise ValueError("job_ids must contain non-empty strings")
+            raise ValueError(f"{info.field_name} must contain non-empty strings")
         return [item.strip() for item in value]
 
     @field_validator("qpu_metadata", "transformations", "algorithm_metadata", mode="before")
     @classmethod
     def validate_metadata(cls, value):
         return _normalize_json_value(value)
+
+    @model_validator(mode="after")
+    def validate_samples(self):
+        best, likely = self.best_sample, self.most_likely_sample
+        if self.algorithm == "RecursiveQAOA" and (likely is not None or self.sample_selection == "most_likely"):
+            raise ValueError("RecursiveQAOA has no final full-register sample distribution")
+        directions = {
+            record["original_sense"]
+            for record in self.transformations
+            if record.get("transformation") in {"qubo_to_ising", "ising_to_qubit_hamiltonian"}
+            and record.get("original_sense") in ("MIN", "MAX")
+        }
+        if len(directions) > 1 or directions and self.sense is not None and self.sense not in directions:
+            raise ValueError("sense must agree with the recorded objective direction")
+        sense = self.sense or next(iter(directions), None)
+        if sense is None and any(sample.exact_objective is not None for sample in self.candidates):
+            raise ValueError("exact source objectives require an objective direction")
+        if self.sense is None:
+            self.sense = sense
+        observed = {sample.bitstring: sample for sample in self.candidates}
+        if len(observed) != len(self.candidates):
+            raise ValueError("candidates must contain one sample per observed bitstring")
+        population = sum(sample.count for sample in self.candidates)
+        measured = sum(self.counts.values())
+        single_circuit = self.algorithm in {"QAOA", "VQE", "SamplingVQE", "ADAPTQAOA"}
+        if single_circuit and self.counts and measured != self.shots:
+            raise ValueError("final counts must total the requested shots")
+        if single_circuit and self.sense is not None and not self.counts:
+            raise ValueError("an optimization result requires the final measurement counts")
+        if single_circuit and population % self.shots:
+            raise ValueError("candidate counts must contain whole measured circuits")
+        if self.algorithm in {"QAOA", "SamplingVQE", "ADAPTQAOA"} and self.counts:
+            evaluations = len(self.objective_history)
+            if population != (evaluations + 1) * self.shots:
+                raise ValueError("candidates must include exactly one circuit per objective evaluation and the final circuit")
+            if self.evaluations is not None and self.evaluations != evaluations and any(
+                sample.exact_objective is not None for sample in self.candidates
+            ):
+                raise ValueError("evaluations must equal the number of recorded objective evaluations")
+        if self.algorithm == "RecursiveQAOA" and self.sense is not None and (
+            measured != population or measured % self.shots
+        ):
+            raise ValueError("RecursiveQAOA counts must include all accumulated shots")
+        for sample in self.candidates:
+            if not math.isclose(sample.probability, sample.count / population, rel_tol=1e-12):
+                raise ValueError("candidate probability must equal its fraction of accumulated observations")
+        if (self.candidates or self.sense is not None) and any(
+            bitstring not in observed or observed[bitstring].count < count
+            for bitstring, count in self.counts.items()
+        ):
+            raise ValueError("final counts must be included in the accumulated candidates")
+        if len({len(bitstring) for bitstring in (*observed, *self.counts)}) > 1:
+            raise ValueError("measured bitstrings must have the same register width")
+        if single_circuit and self.logical_circuit is not None and self.counts:
+            width = self.logical_circuit.num_qubits
+            if width is None:
+                width = self.logical_circuit.gate_counts.get("measure")
+            if width is not None and len(next(iter(self.counts))) != width:
+                raise ValueError("measured bitstrings must match the circuit's register width")
+        if best is not None and best.feasible is False:
+            raise ValueError("best_sample must be feasible")
+        if best is not None and best != observed.get(best.bitstring):
+            raise ValueError("best_sample must be one of the candidates")
+        if self.candidates and (sense is not None or (best is not None and best.objective is None)):
+            # The best feasible source objective, or the lowest energy of a generic
+            # Hamiltonian; ties go to the smallest bitstring.
+            sign = -1 if sense == "MAX" else 1
+            ranked = [sample for sample in self.candidates if sample.feasible] if sense else self.candidates
+            if any((sample.objective if sense else sample.internal_energy) is None for sample in ranked):
+                raise ValueError("feasible candidates must have a source objective")
+            expected = min(
+                ranked,
+                key=lambda sample: (sign * sample._objective_for_comparison() if sense else sample.internal_energy,
+                                    sample.bitstring),
+                default=None,
+            )
+            if best != expected:
+                raise ValueError("best_sample must be the best candidate for the source objective")
+        if likely is None and single_circuit and self.counts and self.sense is not None:
+            raise ValueError("final counts require a most_likely_sample")
+        if likely is not None:
+            # The modal outcome of the final circuit; ties go to the smallest bitstring.
+            modal = min(self.counts, key=lambda bitstring: (-self.counts[bitstring], bitstring), default=None)
+            if (
+                likely.bitstring != modal
+                or likely.count != self.counts[modal]
+                or not math.isclose(likely.probability, likely.count / measured, rel_tol=1e-12)
+            ):
+                raise ValueError("most_likely_sample must be the most frequent outcome in counts")
+            candidate = observed.get(likely.bitstring)
+            decoded = ("internal_energy", "objective", "exact_objective", "feasible", "solution", "variable_assignment")
+            if candidate is not None and any(getattr(candidate, name) != getattr(likely, name) for name in decoded):
+                raise ValueError("most_likely_sample must decode like the candidate with its bitstring")
+        return self
+
+
+def _selection_guarantee(problem_class: str, usable: bool, quantum: QuantumDiagnostics) -> str:
+    """Return the guarantee a result with this sample selection establishes."""
+
+    if not usable:
+        return "unknown" if problem_class == "QUBIT_HAMILTONIAN" else "none"
+    if quantum.sample_selection == "most_likely" and (
+        quantum.best_sample is None
+        or quantum.most_likely_sample._objective_for_comparison() != quantum.best_sample._objective_for_comparison()
+    ):
+        return "feasible_only"
+    return "best_found"
+
+
+def _coordinates(sample: QuantumSample | None) -> tuple:
+    """Return the objective, solution and assignment a feasible sample supplies as a result."""
+
+    if sample is None or not sample.feasible:
+        return None, None, None
+    return sample.objective, sample.solution, sample.variable_assignment
 
 
 class QuantumSolveInfo(SolveInfo):
@@ -490,7 +654,7 @@ class QuantumSolveInfo(SolveInfo):
     execution_mode: Literal["local", "platform"]
     termination: Literal["completed", "limit_reached", "failed"]
     optimality_proven: Literal[False] = False
-    guarantee: Literal["best_found", "none", "unknown"]
+    guarantee: Literal["best_found", "feasible_only", "none", "unknown"]
     transformed: bool
 
     @model_validator(mode="after")
@@ -551,6 +715,43 @@ class QuantumResult(TimedSolveResult):
             normalized[name] = int(item) if float(item).is_integer() else float(item)
         return normalized
 
+    @model_validator(mode="before")
+    @classmethod
+    def restore_released_selection(cls, data):
+        # Results saved by 0.0.9 predate the sample summaries. Their solution is the best
+        # observed feasible candidate, so it becomes best_sample again.
+        quantum = data.get("quantum") if isinstance(data, Mapping) else None
+        if not isinstance(quantum, Mapping) or {"best_sample", "most_likely_sample", "sample_selection", "sense"} & quantum.keys():
+            return data
+        selected = [
+            candidate
+            for candidate in quantum.get("candidates") or ()
+            if isinstance(candidate, Mapping)
+            and candidate.get("feasible") is True
+            and data.get("solution") is not None
+            and candidate.get("solution") == data.get("solution")
+            and candidate.get("objective") == data.get("objective")
+        ]
+        restored = dict(quantum)
+        if selected:
+            restored["best_sample"] = min(selected, key=lambda candidate: str(candidate.get("bitstring")))
+        counts = quantum.get("counts")
+        if data.get("problem_class") in ("QUBO", "ISING") and quantum.get("algorithm") in (
+            "QAOA", "VQE", "SamplingVQE", "ADAPTQAOA"
+        ) and (
+            isinstance(counts, Mapping) and counts and all(
+                isinstance(bits, str) and type(count) is int and count > 0 for bits, count in counts.items()
+            )
+        ):
+            modal = min(counts, key=lambda bits: (-counts[bits], bits))
+            for candidate in quantum.get("candidates") or ():
+                if isinstance(candidate, Mapping) and candidate.get("bitstring") == modal:
+                    restored["most_likely_sample"] = {
+                        **candidate, "count": counts[modal], "probability": counts[modal] / sum(counts.values())
+                    }
+                    break
+        return {**data, "quantum": restored}
+
     @model_validator(mode="after")
     def validate_result_semantics(self):
         optimization = self.problem_class in {"QUBO", "ISING"}
@@ -578,6 +779,94 @@ class QuantumResult(TimedSolveResult):
                 )
             if self.eigenvalue is None:
                 raise ValueError("a generic Hamiltonian result requires an eigenvalue estimate")
+        quantum = self.quantum
+        if self.execution_mode == "local" and (
+            quantum.job_ids or quantum.qos_job_ids
+            or any({"job_id", "qos_job_id", "problem_id", "credits_used"} & item.keys()
+                   for item in quantum.qpu_metadata)
+        ):
+            raise ValueError("local quantum results cannot carry remote execution identities")
+        if not optimization and (
+            quantum.sample_selection != "best" or quantum.most_likely_sample is not None or quantum.sense is not None
+        ):
+            raise ValueError("a generic Hamiltonian result cannot specify source objective or modal sample selection")
+        if optimization:
+            if (
+                quantum.algorithm != "RecursiveQAOA"
+                and quantum.counts
+                and quantum.most_likely_sample is None
+                and any(sample.exact_objective is not None for sample in quantum.candidates)
+            ):
+                raise ValueError("final counts require a most_likely_sample")
+            for sample in quantum.candidates:
+                bits = [int(bit) for bit in reversed(sample.bitstring)]
+                expected = bits if self.problem_class == "QUBO" else [2 * bit - 1 for bit in bits]
+                if sample.solution != expected:
+                    raise ValueError("candidate solution must agree with the measured bitstring")
+        if optimization and quantum.sample_selection == "most_likely":
+            if supplied != _coordinates(quantum.most_likely_sample):
+                raise ValueError("the solution must be the most likely sample when it is feasible, and absent otherwise")
+        elif optimization and supplied != _coordinates(quantum.best_sample):
+            # Only RecursiveQAOA's exact residual candidate, found outside the sampled
+            # population, can differ from the best sample, and only by beating it.
+            residual = quantum.algorithm_metadata.get("residual_candidate")
+            bitstring = residual.get("bitstring") if isinstance(residual, dict) else None
+            residual_solution = None
+            if isinstance(bitstring, str) and bitstring and set(bitstring) <= {"0", "1"}:
+                bits = [int(bit) for bit in reversed(bitstring)]
+                residual_solution = bits if self.problem_class == "QUBO" else [2 * bit - 1 for bit in bits]
+            best, sign = quantum.best_sample, -1 if quantum.sense == "MAX" else 1
+            observed = quantum.candidates[0] if quantum.candidates else None
+            recorded_assignment = residual.get("variable_assignment") if isinstance(residual, dict) else None
+            quality = self.objective
+            residual_exact = residual.get("exact_objective") if isinstance(residual, dict) else None
+            if residual_exact is not None:
+                try:
+                    quality = _parse_exact_objective(residual_exact)
+                    if float(quality) != self.objective:
+                        raise ValueError("residual candidate objectives disagree")
+                except (OverflowError, TypeError, ValueError, ZeroDivisionError) as exc:
+                    raise ValueError("invalid exact objective for the residual candidate") from exc
+            if (
+                self.solution is None
+                or quantum.algorithm != "RecursiveQAOA"
+                or not isinstance(residual, dict)
+                or residual.get("feasible") is not True
+                or residual.get("objective") != self.objective
+                or self.solution != residual_solution
+                or not self.variable_assignment
+                or (residual_exact is not None and "variable_assignment" not in residual)
+                or (
+                    "variable_assignment" in residual and recorded_assignment != self.variable_assignment
+                )
+                or (
+                    observed is not None and (
+                        len(bitstring) != len(observed.bitstring)
+                        or (
+                            observed.variable_assignment is not None
+                            and observed.variable_assignment.keys() != self.variable_assignment.keys()
+                        )
+                    )
+                )
+                or any(sample.solution == self.solution for sample in quantum.candidates)
+                or (
+                    quantum.sense is not None
+                    and best is not None
+                    and (sign * quality, bitstring) >= (sign * best._objective_for_comparison(), best.bitstring)
+                )
+            ):
+                raise ValueError(
+                    "the solution must be the best sample or RecursiveQAOA's residual candidate"
+                )
+        info = self.solve_info
+        if info is not None and (
+            info.problem_class != self.problem_class
+            or info.execution_mode != self.execution_mode
+            or info.has_usable_solution != (self.objective is not None)
+            or info.source_objective != self.objective
+            or info.guarantee != _selection_guarantee(self.problem_class, self.objective is not None, quantum)
+        ):
+            raise ValueError("solve_info must describe this result and its sample selection")
         return self
 
     @property

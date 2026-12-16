@@ -6,16 +6,16 @@ Exchange models through LP/MPS files, linear matrices, polynomial dictionaries, 
 
 | QpiAI output | Target | Integration | Usage and requirements |
 |---|---|---|---|
-| `.lp`, `.mps`, `.lp.gz`, `.mps.gz` | HiGHS | **directly compatible** | `highspy.Highs().readModel(path)`; compressed input requires a build with zlib support |
+| `.lp`, `.mps`, `.lp.gz`, `.mps.gz` | HiGHS | **directly compatible** | `highspy.Highs().readModel(path)`; compressed input requires a build with zlib support, which the `highspy` 1.15.1 wheel for Windows lacks; decompress the file first in that case |
 | `.lp.gz`, `.mps.gz` | QpiAI local solve | **directly compatible through the SDK** | pass the compressed path to `solve(path, client=client)` |
 | `.lp`, `.mps`, `.lp.gz`, `.mps.gz` | Gurobi | **directly compatible** | `gurobipy.read(path)`; compressed input requires the corresponding compression utility on the host; prefer MPS when column order and numeric fidelity matter |
 | `.lp`, `.mps`, `.lp.gz`, `.mps.gz` | IBM CPLEX | **directly compatible** | `cplex.Cplex(path)` or `cpx.read(path)` |
-| `.mps` | PuLP | **requires MPS adaptation** | `LpProblem.fromMPS(path)` requires explicit restoration of the source objective and sense. PuLP 4.2 omits the objective constant; 3.3.2 rejects objective-row RHS entries, which must be removed before import. Decompress gzip input first |
+| `.mps` | PuLP | **requires MPS adaptation** | `LpProblem.fromMPS(path)` requires explicit restoration of the source objective and sense. PuLP 4.2 and 4.3 omit the objective constant; 3.3.2 rejects objective-row RHS entries, which must be removed before import. Decompress gzip input first |
 | `.lp` / `.mps` | Pyomo | **requires model reconstruction** | Pyomo writes these formats and delegates them to solvers, but does not document a general reader that reconstructs a Pyomo model from either file; rebuild the model or use the file directly with a downstream solver |
 | QpiAI model or linear matrix dictionary | CVXPY | **requires model reconstruction** | create CVXPY variables, constraints, and objective explicitly; CVXPY has no documented QpiAI, LP, or MPS importer |
 | linear matrix dictionary | SciPy `milp` | **requires an adapter** | pass the objective vector as `c`, preserve `integrality`, and construct `Bounds` and `LinearConstraint` from the variable and row bounds. Negate MAX costs for minimization and restore the source objective constant |
 | linear matrix dictionary | Gurobi matrix API | **requires an adapter** | create an `MVar`, then pass the sparse matrix and row bounds through `addMConstr`/linear constraints; field names and ranged-row handling differ |
-| linear model | OR-Tools `MPSolver` | **requires model reconstruction** | OR-Tools exports LP/MPS and loads its own proto, but its Python API does not provide a general LP/MPS model reader; rebuild variables/rows or translate through another library |
+| `.mps` | OR-Tools | **directly compatible** | `ortools.linear_solver.python.model_builder.Model().import_from_mps_file(path)` keeps the sense and the objective constant. Use MPS: the LP reader of `model_builder` handles only simple test files, and the older `MPSolver` wrapper has no LP or MPS reader. Decompress gzip input first |
 | upper QUBO dictionary + offset | D-Wave dimod | **directly compatible** | `dimod.BinaryQuadraticModel.from_qubo(upper_qubo, offset)` |
 | symmetric QUBO dictionary + offset | D-Wave dimod | **directly compatible** | `from_qubo(symmetric_qubo, offset)` adds mirrored half-coefficients into one interaction |
 | upper QUBO dictionary | OpenJij | **directly compatible** | `oj.SASampler().sample_qubo(upper_qubo)`; constant offset is tracked separately because sampling does not need it |
@@ -49,9 +49,11 @@ instance = to_ommx(model)
 restored = from_ommx(instance)
 ```
 
-The bridge preserves objective polynomial and constant, MIN/MAX sense, binary domains, integer/continuous/semi-continuous/semi-integer domains and bounds, and linear equality/inequality constraints. Binary imports use the full `{0, 1}` domain; express a fixed binary value as an explicit linear equality before calling `from_ommx()`. It rejects Spin, Fraction, Mixed, logical, indicator, SOS, custom-penalty, and nonlinear relational constraints instead of weakening or approximating them. `Model.to_ommx()` and `Model.from_ommx()` are convenience equivalents; `convert(model, "OMMX")` is available to automation.
+Here and below, `model` is a `Model` from the modeller. The bridge preserves objective polynomial and constant, MIN/MAX sense, binary domains, integer/continuous/semi-continuous/semi-integer domains and bounds, and linear equality/inequality constraints. Binary imports use the full `{0, 1}` domain; express a fixed binary value as an explicit linear equality before calling `from_ommx()`. It rejects Spin, Fraction, Mixed, logical, indicator, SOS, custom-penalty, and nonlinear relational constraints instead of weakening or approximating them. `Model.to_ommx()` and `Model.from_ommx()` are convenience equivalents; `convert(model, "OMMX")` is available to automation.
 
-Partial assignments, solution objects, fixed binary bounds, variable dependencies, removed constraints, constraint hints, named functions, subscripts, and metadata beyond imported titles and names are currently unsupported.
+OMMX stores one binary64 coefficient per monomial. Export raises `ModelValidationError` if rounding that coefficient would erase an entire source contribution. Canonical IR preserves the individual contributions.
+
+Partial assignments, solution objects, fixed binary bounds, variable dependencies, removed constraints, constraint hints, named functions, subscripts, and metadata beyond imported titles and names are unsupported.
 
 On import, variable IDs, variable names, and constraint labels must each be unique. Missing variable names become `x[id]`; missing constraint labels become `c{id}`. Generated names must also be unique, and OMMX subscripts do not distinguish duplicate names.
 

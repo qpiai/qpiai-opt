@@ -4,8 +4,11 @@ from __future__ import annotations
 
 import math
 import numbers
+import time
 from collections.abc import Mapping
-from dataclasses import dataclass
+from copy import deepcopy
+from dataclasses import dataclass, field
+from fractions import Fraction
 from types import MappingProxyType
 from typing import Any, Callable
 
@@ -19,18 +22,21 @@ from .._numeric import (
     LOCAL_LARGE_MATRIX_VALUE,
     LOCAL_SMALL_MATRIX_VALUE,
     finite_fsum,
+    finite_sum_products,
     fsum_by_key,
     is_finite_real,
 )
-from ..opt_modeller import Model
-from ..opt_modeller.expressions import _finite_product
+from ..opt_modeller import Expression, Model
 from ..opt_modeller.utils.exceptions import InvalidExpressionError, NumericalStabilityError
+from ._linear_file import _linear_solve_objective, _normalize_linear_objective
 from .client import Client
 from .exceptions import AuthenticationError, LocalLimitExceeded
 from .hubo.models import HUBOProblem
 from .hubo.models import SolveResult as HUBOSolveResult
 from .ising import IsingProblem
 from .milp.models import SolveResult as MILPSolveResult
+from .milp.models import _bound_matches
+from .milp.models import _validate_bound_direction as _validate_bound_direction
 from .providers import ProviderCapabilities
 from .qubo.models import QUBOProblem
 from .qubo.models import SolveResult as QUBOSolveResult
@@ -86,6 +92,9 @@ LOCAL_LIMITS: Mapping[str, Mapping[str, int]] = MappingProxyType(
 
 NATIVE_EXACT_MAX_VARIABLES = 20
 NATIVE_EXACT_MAX_WORK = 2_000_000
+# Work estimates saturate at 2**53, the largest integer every JSON reader holds exactly;
+# every local work limit lies far below it.
+_REPORTED_WORK_CAP = 2**53
 DEFAULT_POLYNOMIAL_NUM_READS = 8
 DEFAULT_POLYNOMIAL_NUM_SWEEPS = 500
 DEFAULT_POLYNOMIAL_SEED = 0
@@ -138,12 +147,16 @@ _LINEAR_SHORTHAND_KEYS = {
 class _Polynomial:
     terms: dict[tuple[str, ...], float]
     names: list[str]
-    offset: float
+    source_offset: float
     sense: str
     vartype: str
     finalize: Callable[[dict[str, int], float], tuple[dict[str, float | int], float]]
     transformed: bool = False
     source_feasibility: Callable[[dict[str, float | int]], bool] | None = None
+    # Dictionary entries of the QUBO or HUBO a platform solve sends; tier limits count them.
+    serialized_entries: int | None = None
+    # The native search ranks assignments in a constant-free objective.
+    offset: float = field(init=False, default=0.0)
 
 
 @dataclass
@@ -272,10 +285,11 @@ def _qubo_polynomial(
     polynomial = _Polynomial(
         terms=terms,
         names=names,
-        offset=float(problem.offset),
+        source_offset=float(problem.offset),
         sense=problem.sense,
         vartype="BINARY",
         finalize=_identity_finalize,
+        serialized_entries=len(problem.qubo_dict),
     )
     if include_isolated and problem._source_model is not None:
         source_model = problem._source_model
@@ -322,7 +336,7 @@ def _hubo_polynomial(problem: HUBOProblem) -> _Polynomial:
     return _Polynomial(
         terms={term: value for term, value in aggregated.items() if term and value != 0.0},
         names=list(internal.values()),
-        offset=offset,
+        source_offset=offset,
         sense=problem.sense,
         vartype="BINARY",
         finalize=finalize,
@@ -330,6 +344,7 @@ def _hubo_polynomial(problem: HUBOProblem) -> _Polynomial:
         source_feasibility=problem._source_model.is_feasible
         if problem._source_model is not None
         else None,
+        serialized_entries=len(problem.polynomial_dict),
     )
 
 
@@ -362,12 +377,14 @@ def _ising_polynomial(
 
     def finalize(assignment, objective):
         spins = [assignment[name] for name in names]
-        return problem.decode(spins), float(problem.source_objective(spins))
+        if problem._source_model is not None:
+            return problem.decode(spins), float(problem.source_objective(spins))
+        return problem.decode(spins), objective
 
     return _Polynomial(
         terms={term: value for term, value in terms.items() if value != 0.0},
         names=names,
-        offset=float(problem.offset),
+        source_offset=float(problem.offset),
         sense=problem.sense,
         vartype="SPIN",
         finalize=finalize,
@@ -389,10 +406,11 @@ def _model_polynomial(model: Model, problem_class: str) -> _Polynomial:
         polynomial = _Polynomial(
             terms={tuple(map(str, term)): float(value) for term, value in terms.items() if term},
             names=names,
-            offset=float(terms.get((), 0.0)),
+            source_offset=float(terms.get((), 0.0)),
             sense="MIN",
             vartype="BINARY",
             finalize=_identity_finalize,
+            serialized_entries=len(terms),  # HUBOProblem.from_model sends these entries
         )
 
         def finalize(assignment, objective):
@@ -411,10 +429,10 @@ def _model_polynomial(model: Model, problem_class: str) -> _Polynomial:
     raise TypeError(f"{problem_class} is not a polynomial problem class")
 
 
-def _polynomial_energy(polynomial: _Polynomial, assignment: Mapping[str, int]) -> float:
-    """Evaluate one native-domain assignment with the offset in the same sum."""
+def _polynomial_energy(polynomial: _Polynomial, assignment: Mapping[str, int], *, offset=0.0) -> float:
+    """Accurately evaluate an assignment with an optional objective constant."""
 
-    contributions = [polynomial.offset] + [
+    contributions = [offset] + [
         coefficient * math.prod(assignment[name] for name in term)
         for term, coefficient in polynomial.terms.items()
     ]
@@ -422,6 +440,40 @@ def _polynomial_energy(polynomial: _Polynomial, assignment: Mapping[str, int]) -
         return finite_fsum(contributions)
     except OverflowError as exc:
         raise ValueError("Polynomial energy evaluation overflowed") from exc
+
+
+def _exact_polynomial_assignment(polynomial: _Polynomial, assignment: dict[str, int]) -> dict[str, int]:
+    """Revisit native enumeration only when its floating-point sums can lose ordering."""
+
+    ratios = {term: coefficient.as_integer_ratio() for term, coefficient in polynomial.terms.items()}
+    denominator = max((den for _, den in ratios.values()), default=1)
+    terms = {term: num * (denominator // den) for term, (num, den) in ratios.items()}
+    magnitude = sum(map(abs, terms.values()))
+    if magnitude <= BINARY64_EXACT_INTEGER_LIMIT:
+        return assignment
+
+    names = _active_polynomial_names(polynomial)
+    indices = np.arange(1 << len(names), dtype=np.int64)
+    selected = {name: (indices & (1 << i)) != 0 for i, name in enumerate(names)}
+    energies = np.zeros(indices.size, dtype=np.int64 if magnitude < (1 << 63) else object)
+    for term, coefficient in terms.items():
+        columns = [selected[name] for name in term]
+        if polynomial.vartype == "BINARY":
+            active = np.logical_and.reduce(columns)
+            energies[active] += coefficient
+        else:
+            negative = np.logical_xor.reduce(columns) != bool(len(term) % 2)
+            energies[negative] -= coefficient
+            energies[~negative] += coefficient
+
+    incumbent = sum(1 << i for i, name in enumerate(names) if assignment[name] == 1)
+    optimum = int(energies.argmin() if polynomial.sense == "MIN" else energies.argmax())
+    if energies[incumbent] == energies[optimum]:
+        return assignment
+    return {**assignment, **{
+        name: 1 if optimum & (1 << i) else -1 if polynomial.vartype == "SPIN" else 0
+        for i, name in enumerate(names)
+    }}
 
 
 def _polynomial_result(
@@ -435,6 +487,17 @@ def _polynomial_result(
     exact: bool,
     settings: dict[str, int],
 ) -> SolveResult:
+    if exact:
+        started = time.perf_counter_ns()
+        certified = _exact_polynomial_assignment(polynomial, raw_assignment)
+        if certified is not raw_assignment:
+            raw_assignment = certified
+            variable_assignment, objective = polynomial.finalize(
+                raw_assignment, _polynomial_energy(polynomial, raw_assignment)
+            )
+        time_us += (time.perf_counter_ns() - started) / 1000
+    if polynomial.source_offset and not polynomial.transformed:
+        objective = _polynomial_energy(polynomial, raw_assignment, offset=polynomial.source_offset)
     solution = [raw_assignment[name] for name in polynomial.names]
     common = {
         "objective": objective,
@@ -483,8 +546,12 @@ def _polynomial_metrics(polynomial: _Polynomial) -> dict[str, int]:
         "active_variables": active_variables,
         "terms": len(polynomial.terms),
         "degree": max((len(term) for term in polynomial.terms), default=0),
-        "exact_enumeration_work": 2**active_variables
-        * max(1, active_variables + interaction_order),
+        "exact_enumeration_work": min(
+            2**active_variables * max(1, active_variables + interaction_order)
+            if active_variables < 53
+            else _REPORTED_WORK_CAP,
+            _REPORTED_WORK_CAP,
+        ),
     }
 
 
@@ -503,7 +570,7 @@ def _annealing_work(polynomial: _Polynomial, num_reads: int, num_sweeps: int) ->
     sweep_work = active_variables + sum(
         len(term) * max(1, len(term) - 1) for term in polynomial.terms
     )
-    return num_reads * (initial_energy_work + num_sweeps * sweep_work)
+    return min(num_reads * (initial_energy_work + num_sweeps * sweep_work), _REPORTED_WORK_CAP)
 
 
 def _qp_source_hessian_nonzeros(model: Model) -> int:
@@ -539,6 +606,15 @@ def _attach_local_linear_info(
 ) -> MILPSolveResult | QPSolveResult:
     """Attach common semantics once the class-specific result is validated."""
 
+    if any(marker in result.model_status.lower() for marker in ("model error", "solve error", "load error")):
+        result.status = "failed"
+    if (
+        result.status == "feasible"
+        and result.objective is not None
+        and getattr(result, "best_bound", None) is not None
+        and _bound_matches(result.objective, result.best_bound, problem_class=result.problem_class)
+    ):
+        result.status = "optimal"
     usable = result.solution is not None and result.status in {"optimal", "feasible", "unbounded"}
     if result.status in {"optimal", "infeasible", "unbounded", "failed"}:
         termination = result.status
@@ -573,6 +649,7 @@ def _attach_local_linear_info(
         solution_feasible=True if usable else None,
         optimality_proven=result.status == "optimal",
         guarantee=guarantee,
+        source_objective=result.objective,
         transformed=transformed,
         settings={},
     )
@@ -581,8 +658,7 @@ def _attach_local_linear_info(
 def _bound_matches_objective(objective: float | None, bound: float | None) -> bool:
     if objective is None or bound is None:
         return False
-    scale = max(1.0, abs(objective), abs(bound))
-    return abs(objective - bound) <= 1e-10 * scale
+    return _bound_matches(objective, bound)
 
 
 def _source_relative_gap(objective: float | None, bound: float | None) -> float | None:
@@ -595,19 +671,8 @@ def _source_relative_gap(objective: float | None, bound: float | None) -> float 
         return 0.0
     if objective == 0.0:
         return None
-    return difference / abs(objective)
-
-
-def _validate_bound_direction(objective: float | None, bound: float | None, sense: str) -> None:
-    """Reject a dual bound that is on the incumbent side of the objective."""
-
-    if objective is None or bound is None or _bound_matches_objective(objective, bound):
-        return
-    wrong_side = bound > objective if sense == "MIN" else bound < objective
-    if wrong_side:
-        raise RuntimeError(
-            f"Solver returned a {sense} bound on the wrong side of the incumbent objective"
-        )
+    gap = difference / abs(objective)
+    return gap if math.isfinite(gap) else None
 
 
 def _normalized_linear_solution(
@@ -647,8 +712,38 @@ def _normalized_linear_solution(
 
     with np.errstate(over="ignore", invalid="ignore"):
         activities = np.asarray(arrays.matrix @ values, dtype=float)
-    if not np.all(np.isfinite(activities)):
-        return None
+        absolute_products = np.asarray(abs(arrays.matrix) @ abs(values), dtype=float)
+    # A sparse dot product can lose low-order terms before cancellation. Only
+    # revisit rows where its error bound can matter at the feasibility tolerance.
+    nonzeros = np.bincount(arrays.matrix.indices, minlength=arrays.matrix.shape[0])
+    errors = np.ldexp(absolute_products * (nonzeros + 1), -51)
+    scales = np.maximum(1.0, np.abs(activities))
+    for bounds in (arrays.row_lower, arrays.row_upper):
+        np.maximum(scales, np.abs(bounds), out=scales, where=np.isfinite(bounds))
+    near_bound = np.zeros(activities.shape, dtype=bool)
+    with np.errstate(invalid="ignore", over="ignore"):
+        for bounds in (arrays.row_lower, arrays.row_upper):
+            near_bound |= np.isfinite(bounds) & (np.abs(activities - bounds) <= errors)
+    uncertain = (~np.isfinite(activities) | ~np.isfinite(errors) | (errors > tolerance * scales * 0.125)
+                 | (near_bound & (errors > tolerance)))
+    if np.any(uncertain):
+        rows = arrays.matrix.tocsr()
+        continuous = ~np.isin(arrays.integrality, (1, 3)) & (arrays.lower_bounds != arrays.upper_bounds)
+        for index in np.flatnonzero(uncertain):
+            start, stop = rows.indptr[index:index + 2]
+            columns = rows.indices[start:stop]
+            parts = list(zip(rows.data[start:stop], values[columns]))
+            try:
+                activities[index] = finite_sum_products(parts)
+                allowance = tolerance + math.fsum(abs(coefficient) * math.ulp(value) for column, (coefficient, value)
+                                                    in zip(columns, parts) if continuous[column])
+                lower, upper = arrays.row_lower[index], arrays.row_upper[index]
+                if math.isfinite(lower) and finite_sum_products(parts, [-lower]) < -allowance:
+                    return None
+                if math.isfinite(upper) and finite_sum_products(parts, [-upper]) > allowance:
+                    return None
+            except OverflowError:
+                return None
     for activity, lower, upper in zip(activities, arrays.row_lower, arrays.row_upper):
         scale = max(1.0, abs(float(activity)))
         if math.isfinite(lower):
@@ -767,44 +862,35 @@ def _linear_data(problem: Model | Mapping[str, Any]) -> tuple[dict[str, Any], st
 
 
 def _validated_integrality(data: Mapping[str, Any], count: int) -> np.ndarray:
-    raw = np.asarray(data["integrality"])
+    value = data["integrality"]
+    raw = np.asarray(value, dtype=object if isinstance(value, (list, tuple)) else None)
     if raw.ndim != 1 or raw.size != count:
         raise ValueError("integrality must contain one code per objective coefficient")
     if any(
-        isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real)
+        isinstance(value, (bool, np.bool_)) or not isinstance(value, numbers.Real) or value not in (0, 1, 2, 3)
         for value in raw.flat
     ):
         raise ValueError("integrality codes must be integers 0, 1, 2, or 3")
-    numeric = raw.astype(float)
-    if (
-        not np.all(np.isfinite(numeric))
-        or not np.all(numeric == np.floor(numeric))
-        or not np.all(np.isin(numeric, (0, 1, 2, 3)))
-    ):
-        raise ValueError("integrality codes must be integers 0, 1, 2, or 3")
-    return numeric.astype(np.int32)
+    return raw.astype(np.int32)
 
 
 def _numeric_vector(value: Any, name: str, count: int) -> np.ndarray:
     try:
-        raw = np.asarray(value)
+        raw = np.asarray(value, dtype=object if isinstance(value, (list, tuple)) else None)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"{name} must be a one-dimensional numeric array") from exc
     if raw.shape != (count,):
         raise ValueError(f"{name} must contain {count} values")
-    if any(
-        isinstance(item, (bool, np.bool_)) or not isinstance(item, numbers.Real)
-        for item in raw.flat
-    ):
+    kind = raw.dtype.kind
+    if kind not in "iufO" or (kind == "O" and any(
+        isinstance(item, (bool, np.bool_)) or not isinstance(item, numbers.Real) for item in raw.flat
+    )):
         raise ValueError(f"{name} must contain numbers, not booleans or numeric strings")
     if raw.dtype.kind in "iu" and raw.dtype.itemsize >= 8:
-        if raw.dtype.kind == "u":
-            inexact = np.any(raw > BINARY64_EXACT_INTEGER_LIMIT)
-        else:
-            inexact = np.any(
-                (raw > BINARY64_EXACT_INTEGER_LIMIT) | (raw < -BINARY64_EXACT_INTEGER_LIMIT)
-            )
-        if inexact:
+        large = raw > BINARY64_EXACT_INTEGER_LIMIT
+        if raw.dtype.kind == "i":
+            large |= raw < -BINARY64_EXACT_INTEGER_LIMIT
+        if any(int(float(item)) != item for item in raw[large].tolist()):
             raise ValueError(
                 f"{name} contains an integer outside binary64's exact range "
                 f"(±{BINARY64_EXACT_INTEGER_LIMIT}); use a scaled model"
@@ -829,6 +915,8 @@ def _numeric_vector(value: Any, name: str, count: int) -> np.ndarray:
                     )
             if converted == 0.0 and item != 0:
                 raise ValueError(f"{name} contains a nonzero value not representable as binary64")
+            if math.isinf(converted) and item != converted:
+                raise ValueError(f"{name} contains a finite value not representable as binary64")
             normalized.append(converted)
         return np.asarray(normalized, dtype=float)
     return raw.astype(float)
@@ -836,15 +924,7 @@ def _numeric_vector(value: Any, name: str, count: int) -> np.ndarray:
 
 def _linear_objective(arrays: _LinearArrays, values) -> float:
     try:
-        return finite_fsum(
-            [
-                arrays.offset,
-                *(
-                    _finite_product(float(cost), float(value), "Linear objective evaluation")
-                    for cost, value in zip(arrays.objective, values)
-                ),
-            ]
-        )
+        return finite_sum_products(zip(arrays.objective, values), [arrays.offset])
     except (InvalidExpressionError, OverflowError) as exc:
         raise NumericalStabilityError(
             "Linear objective is not representable; rescale the model"
@@ -855,6 +935,15 @@ def _accurate_sparse_matrix(value: Any) -> sparse.csc_array:
     """Convert a matrix to CSC while accurately combining duplicate coordinates."""
 
     sparse_input = sparse.issparse(value)
+    if not sparse_input:
+        try:
+            dense = np.asarray(value, dtype=object if isinstance(value, (list, tuple)) else None)
+        except (TypeError, ValueError) as exc:
+            raise ValueError("constraint_matrix must be a rectangular numeric matrix") from exc
+        if dense.ndim != 2:
+            raise ValueError("constraint_matrix must be a rectangular numeric matrix")
+        coefficients = _numeric_vector(dense.ravel(), "constraint_matrix", dense.size)
+        return sparse.csc_array(coefficients.reshape(dense.shape))
     if sparse_input and getattr(value, "has_canonical_format", False):
         if len(value.shape) != 2:
             raise ValueError("constraint_matrix must be a rectangular numeric matrix")
@@ -865,7 +954,7 @@ def _accurate_sparse_matrix(value: Any) -> sparse.csc_array:
         matrix.eliminate_zeros()
         return matrix
     try:
-        raw = value.tocoo(copy=False) if sparse_input else sparse.coo_array(value)
+        raw = value.tocoo(copy=False)
     except (TypeError, ValueError) as exc:
         raise ValueError("constraint_matrix must be a rectangular numeric matrix") from exc
     if len(raw.shape) != 2:
@@ -875,7 +964,7 @@ def _accurate_sparse_matrix(value: Any) -> sparse.csc_array:
         raise ValueError("constraint_matrix coefficients must be finite")
     rows = np.asarray(raw.row, dtype=np.int64)
     columns = np.asarray(raw.col, dtype=np.int64)
-    if len(coefficients) and sparse_input:
+    if len(coefficients):
         order = np.lexsort((columns, rows))
         rows = rows[order]
         columns = columns[order]
@@ -915,9 +1004,10 @@ def _validate_linear_numeric_range(arrays: _LinearArrays) -> None:
         ("row bounds", arrays.row_lower, arrays.row_upper),
         ("variable bounds", arrays.lower_bounds, arrays.upper_bounds),
     ):
-        if np.any(np.isnan(lower)) or np.any(np.isnan(upper)) or np.any(lower > upper):
+        if (np.any(np.isnan(lower)) or np.any(np.isnan(upper)) or np.any(lower > upper)
+                or np.any(np.isposinf(lower)) or np.any(np.isneginf(upper))):
             raise ValueError(
-                f"{name} cannot contain NaN and each lower bound must not exceed upper"
+                f"{name} require ordered endpoints, with infinity only in the unbounded direction"
             )
         _validate_finite_magnitude(lower, name)
         _validate_finite_magnitude(upper, name)
@@ -934,7 +1024,7 @@ def _validated_linear_arrays(
         raise ValueError("objective must be a one-dimensional array of finite numbers")
     if raw_objective.size == 0 and not allow_empty:
         raise ValueError("objective must contain at least one coefficient")
-    objective = _numeric_vector(raw_objective, "objective", raw_objective.size)
+    objective = _numeric_vector(data["objective"], "objective", raw_objective.size)
 
     matrix = _accurate_sparse_matrix(data["constraint_matrix"])
     if matrix.shape[1] != objective.size:
@@ -997,6 +1087,10 @@ def _validated_linear_arrays(
         offset=float(offset),
     )
     _validate_linear_numeric_range(arrays)
+    arrays.objective, arrays.offset = _normalize_linear_objective(
+        arrays.objective, arrays.offset, names, arrays.lower_bounds, arrays.upper_bounds, arrays.integrality,
+        equalities=(arrays.matrix, arrays.row_lower, arrays.row_upper),
+    )
     return arrays
 
 
@@ -1050,15 +1144,120 @@ class LocalProvider:
             from ._local_runtime import solve_local
         except ImportError as exc:
             raise ImportError(_LOCAL_RUNTIME_INSTALL_ERROR) from exc
-        return solve_local(
-            self.client.api_key,
-            problem,
-            problem_class=problem_class,
-            time_limit=time_limit,
-            mip_rel_gap=mip_rel_gap,
-            node_limit=node_limit,
-            num_reads=num_reads,
-            num_sweeps=num_sweeps,
-            seed=seed,
-            **options,
+        def run(seconds, gap, nodes):
+            source_objective = [] if problem_class in {"LP", "MILP"} else None
+            token = _linear_solve_objective.set(source_objective)
+            try:
+                result = solve_local(
+                    self.client.api_key, problem, problem_class=problem_class,
+                    time_limit=seconds, mip_rel_gap=gap, node_limit=nodes,
+                    num_reads=num_reads, num_sweeps=num_sweeps, seed=seed, **options,
+                )
+            finally:
+                _linear_solve_objective.reset(token)
+            return result, source_objective
+
+        qp_source = None
+        if problem_class == "QP" and isinstance(problem, Model):
+            magnitudes = [abs(term.coefficient) for term in problem.objective._grouped_terms() if term.coefficient]
+            if magnitudes and min(magnitudes) < 1e-6:
+                exponent = max(0, 1 - math.frexp(min(magnitudes))[1])
+                if exponent + math.frexp(max(magnitudes))[1] >= 65:
+                    raise NumericalStabilityError("The QP objective cannot be scaled into the solver's numeric range")
+                qp_source = problem
+                problem = deepcopy(problem)
+                terms = problem.objective.to_terms()
+                problem.objective = math.ldexp(1.0, exponent) * Expression(terms=terms)
+        started = time.monotonic()
+        result, source_objective = run(time_limit, mip_rel_gap, node_limit)
+        if qp_source is not None and result.objective is not None and result.solution is not None:
+            result.objective = qp_source.evaluate_objective(result.solution)
+            result.solve_info = result.info().model_copy(update={"source_objective": result.objective})
+        source_model = problem if problem_class in {"LP", "MILP"} and isinstance(problem, Model) else None
+        if not source_objective:
+            if source_model is not None and result.solution is not None:
+                value = source_model.evaluate_objective(result.solution)
+                if value != result.objective:
+                    if result.best_bound == result.objective:
+                        result.best_bound = value
+                    result.objective = value
+                    result.optimality_gap = _source_relative_gap(value, result.best_bound)
+                    result.solve_info = result.info().model_copy(update={"source_objective": value})
+            return result
+
+        source = source_objective[0]
+        offset_correction = (
+            sum(map(Fraction, source_model.objective._constant_contributions), Fraction()) - Fraction(source.offset)
+            if source_model is not None else Fraction()
         )
+        requested_gap = 1e-4 if mip_rel_gap is None else mip_rel_gap
+        if (
+            problem_class == "MILP" and (source.affine_constant or offset_correction) and requested_gap
+            and result.objective is not None and result.best_bound is not None
+            and result.info().termination != "limit_reached"
+        ):
+            incumbent = Fraction(result.objective)
+            bound = Fraction(result.best_bound)
+            denominator = abs(incumbent + (source.affine_constant + offset_correction) * (1 << source.shift))
+            if abs(incumbent - bound) > Fraction(float(requested_gap)) * denominator:
+                # The shifted relative criterion can stop early near a source objective of
+                # zero. Search with the exact criterion using the remaining caller budgets.
+                seconds = (60.0 if time_limit is None else time_limit) - (time.monotonic() - started)
+                visited = max(0, result.num_nodes or 0)
+                nodes = None if node_limit is None else node_limit - visited
+                if seconds > 0 and (nodes is None or nodes > 0):
+                    refined, refined_source = run(seconds, 0.0, nodes)
+                    direction = 1 if result.sense == "MIN" else -1
+                    compute_time = (result.compute_time_s + refined.compute_time_s
+                                    if result.compute_time_s is not None and refined.compute_time_s is not None else None)
+                    solver_time = (result.solver_time_s + refined.solver_time_s
+                                   if result.solver_time_s is not None and refined.solver_time_s is not None else None)
+                    visited += max(0, refined.num_nodes or 0)
+                    if refined.objective is not None and direction * refined.objective <= direction * result.objective:
+                        result = refined
+                        source = refined_source[0]
+                    elif refined.info().termination == "limit_reached":
+                        result.solve_info = result.info().model_copy(update={"termination": "limit_reached"})
+                    else:
+                        raise NumericalStabilityError("The refined MILP solve lost a feasible incumbent")
+                    result.compute_time_s = compute_time
+                    result.solver_time_s = solver_time
+                    result.num_nodes = visited
+                else:
+                    result.solve_info = result.info().model_copy(update={"termination": "limit_reached"})
+        objective, bound = result.objective, result.best_bound
+        info = result.info()
+        try:
+            if objective is not None:
+                names = source.names or [f"x[{i}]" for i in range(len(source.costs))]
+                if source_model is not None:
+                    result.objective = source_model.evaluate_objective(result.solution)
+                else:
+                    result.objective = finite_sum_products(
+                        ((cost, result.solution[name]) for name, cost in zip(names, source.costs)),
+                        [source.offset],
+                    )
+            if bound is not None:
+                if objective == bound:
+                    result.best_bound = result.objective
+                else:
+                    shifted = source.affine_constant + offset_correction + Fraction(bound) / (1 << source.shift)
+                    rounded = float(shifted)
+                    if result.sense == "MIN" and (rounded > shifted or rounded == result.objective):
+                        rounded = math.nextafter(rounded, -math.inf)
+                    elif result.sense == "MAX" and (rounded < shifted or rounded == result.objective):
+                        rounded = math.nextafter(rounded, math.inf)
+                    if not math.isfinite(rounded):
+                        raise OverflowError("Outward rounding overflowed the linear bound")
+                    result.best_bound = rounded
+            if source.shift:
+                for field_name in ("dual_values", "reduced_costs"):
+                    values = getattr(result, field_name)
+                    if values is not None:
+                        setattr(result, field_name, {name: math.ldexp(value, -source.shift)
+                                                     for name, value in values.items()})
+        except (InvalidExpressionError, OverflowError) as exc:
+            raise NumericalStabilityError("Linear objective or bound is not representable") from exc
+        result.optimality_gap = _source_relative_gap(result.objective, result.best_bound)
+        result.solve_info = info.model_copy(update={"source_objective": result.objective})
+        return result

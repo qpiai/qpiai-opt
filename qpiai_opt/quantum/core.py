@@ -8,7 +8,20 @@ from typing import Any
 
 import numpy as np
 
-from ._shared import _circuit_info, _pauli_terms, _problem_context, _quantum_types
+from ..opt_modeller.converters import ising_to_qubo
+from ..opt_solvers.exceptions import CapabilityError
+from ..opt_solvers.qubo.models import QUBOProblem
+from ..opt_solvers.result_base import _validated_result_update
+from ._shared import (
+    _QPU_MAX_SHOTS,
+    _QPU_RUN,
+    _circuit_info,
+    _is_qubit_hamiltonian,
+    _pauli_terms,
+    _problem_context,
+    _QPURun,
+    _quantum_types,
+)
 from .algorithms import ADAPTQAOA, QAOA, VQE, RecursiveQAOA, SamplingVQE
 from .types import (
     CVaR,
@@ -55,10 +68,7 @@ def _vqe_report(problem: Any, algorithm: VQE) -> dict[str, Any]:
         raise ValueError("SamplingVQE requires a diagonal computational-basis Hamiltonian")
     solver = algorithm._solver(hamiltonian, n_qubits)
     ansatz = algorithm._ansatz_template(solver, n_qubits)
-    parameter_count = sum(
-        getattr(getattr(operation, "operation_type", None), "name", None) == "N_QUBIT_PARAMETRIC"
-        for operation in ansatz.icr.evolve
-    )
+    parameter_count = solver._parameter_count(ansatz)
     if algorithm.initial_point is not None and len(algorithm.initial_point) != parameter_count:
         raise ValueError(
             f"initial_point must contain exactly {parameter_count} finite real numbers"
@@ -173,7 +183,7 @@ def algorithm_report(problem: Any, algorithm: Any) -> dict[str, Any]:
                     for operation in algorithm.initial_state.icr.evolve
                 ):
                     raise ValueError("initial_state circuit cannot contain measurements")
-            elif not isinstance(algorithm.initial_state, Sequence):
+            elif isinstance(algorithm.initial_state, (str, bytes)) or not isinstance(algorithm.initial_state, Sequence):
                 raise TypeError("initial_state must be a binary sequence or qpiai_quantum.Circuit")
             elif len(algorithm.initial_state) != ising.num_variables:
                 raise ValueError("initial_state must be a binary sequence of length num_qubits")
@@ -227,6 +237,87 @@ def algorithm_report(problem: Any, algorithm: Any) -> dict[str, Any]:
     raise TypeError("unsupported quantum algorithm")
 
 
+def _qpu_problem(problem: Any) -> QUBOProblem:
+    """Return the QUBO a QPU run is recorded against: the source QUBO, or the exact QUBO
+    of an Ising model or of a Z/ZZ Hamiltonian, with variable i on qubit i."""
+
+    from ..opt_solvers.routing import classify
+
+    problem_class = classify(problem)
+    if problem_class not in {"QUBO", "ISING", "QUBIT_HAMILTONIAN"}:
+        raise CapabilityError(
+            problem_class,
+            requested_mode="platform",
+            available_providers={"qpiai-opt-qpu": ("QUBO", "ISING", "Z and ZZ Hamiltonians")},
+            reason="QpiAI Platform records QPU jobs against a QUBO; this problem class has no direct QPU route",
+        )
+    try:
+        context = _problem_context(problem)
+    except ValueError as exc:
+        if not _is_qubit_hamiltonian(problem):
+            raise
+        raise CapabilityError(
+            "QUBIT_HAMILTONIAN",
+            requested_mode="platform",
+            available_providers={"qpiai-opt-qpu": ("QUBO", "ISING", "Z and ZZ Hamiltonians")},
+            reason=(
+                "QpiAI Platform records every QPU job against a QUBO, and this Hamiltonian "
+                f"has no exact QUBO form ({exc})"
+            ),
+        ) from exc
+    if isinstance(context.problem, QUBOProblem):
+        qubo = context.problem
+    else:
+        ising = context.ising
+        converted = ising_to_qubo(
+            ising.linear,
+            ising.quadratic,
+            constant=ising.offset,
+            matrix_format="upper",
+            num_variables=ising.num_variables,
+            variable_names=ising.variable_names or None,
+        )
+        qubo = QUBOProblem(
+            num_variables=ising.num_variables,
+            qubo_dict=converted.qubo,
+            matrix_format="upper",
+            offset=converted.offset,
+            variable_names=ising.variable_names or None,
+            sense="MIN",
+        )
+    if not qubo.qubo_dict:
+        raise ValueError(
+            "QpiAI Platform requires at least one nonzero QUBO coefficient; "
+            "solve zero-energy problems locally"
+        )
+    return qubo
+
+
+def _qpu_device(client: Any, device_name: str) -> Any:
+    devices = client.list_solvers(hardware="qpu")
+    wanted = device_name.casefold()
+    matches = [
+        device
+        for device in devices
+        if wanted in {(device.device_name or "").casefold(), (device.backend_name or "").casefold()}
+    ]
+    if not matches:
+        available = ", ".join(
+            sorted(device.device_name or device.backend_name for device in devices)
+        )
+        raise ValueError(
+            f"{device_name!r} is not a QPU device on QpiAI Platform "
+            f"(in service now: {available or 'none'}). Simulators run without hardware='qpu', "
+            "with mode='platform' and QpiAIQuantumAuth.login(...)"
+        )
+    if len(matches) > 1:
+        raise ValueError(
+            f"{device_name!r} names several QPU devices; use the exact device_name from "
+            "client.list_solvers(hardware='qpu')"
+        )
+    return matches[0]
+
+
 def run_algorithm(
     problem: Any,
     algorithm: Any,
@@ -234,20 +325,90 @@ def run_algorithm(
     mode: str,
     execution: QuantumRun | None,
     client: Any = None,
+    hardware: str | None = None,
+    tier: str | None = None,
 ) -> QuantumResult:
     """Execute one supported quantum algorithm through the canonical solve route."""
 
-    if client is not None:
-        raise ValueError(
-            "client= authenticates QpiAI Opt Platform, not QCloud; use QpiAIQuantumAuth for gate-based optimization"
-        )
     if mode == "auto":
         raise ValueError(
             "mode='auto' is not supported for gate-based optimization algorithms; choose 'local' or 'platform'"
         )
     if not isinstance(algorithm, (QAOA, VQE, SamplingVQE, RecursiveQAOA, ADAPTQAOA)):
         raise TypeError("algorithm must be QAOA, VQE, SamplingVQE, RecursiveQAOA, or ADAPTQAOA")
-    return algorithm.run(problem, execution=execution, mode=mode)
+    if hardware is not None:
+        if not isinstance(hardware, str):
+            raise TypeError("hardware must be 'qpu' or 'auto' for gate-based optimization")
+        hardware = hardware.strip().lower()
+        if hardware in {"cpu", "gpu"}:
+            raise ValueError(
+                f"hardware={hardware!r} selects a classical solver; quantum algorithms run on "
+                "hardware='qpu' or on a simulator"
+            )
+        if hardware not in {"qpu", "auto"}:
+            raise ValueError(
+                f"hardware must be 'qpu' or 'auto' for gate-based optimization, not {hardware!r}"
+            )
+    if tier is not None and not (isinstance(tier, str) and tier.strip().lower() == "auto"):
+        raise ValueError(
+            "tier= selects a classical solver tier; QPU and simulator runs have no tier"
+        )
+    if hardware != "qpu":
+        if client is not None:
+            raise ValueError(
+                "client= authenticates QpiAI Opt for hardware='qpu'; simulators authenticate "
+                "with QpiAIQuantumAuth.login(...)"
+            )
+        return algorithm.run(problem, execution=execution, mode=mode)
+
+    from ..opt_solvers.client import Client
+
+    if mode != "platform":
+        raise ValueError("hardware='qpu' runs on QpiAI Platform; add mode='platform'")
+    if client is None:
+        raise ValueError("hardware='qpu' runs on QpiAI Opt and needs client=Client(api_key=...)")
+    if not isinstance(client, Client):
+        raise TypeError("client must be a qpiai_opt Client")
+    if execution is None:
+        execution = QuantumRun()
+    elif not isinstance(execution, QuantumRun):
+        raise TypeError("execution must be QuantumRun")
+    else:
+        execution = QuantumRun.model_validate(execution)
+    if execution.device_name is None:
+        raise ValueError(
+            "hardware='qpu' needs the device named explicitly, for example "
+            "QuantumRun(device_name='qpiai-indus-1'); client.list_solvers(hardware='qpu') "
+            "lists the devices"
+        )
+    if execution.seed is not None:
+        raise ValueError("QuantumRun.seed applies only to local execution")
+    if execution.shots > _QPU_MAX_SHOTS:
+        raise ValueError(f"QPU jobs accept at most {_QPU_MAX_SHOTS} shots per circuit")
+    qubo = _qpu_problem(problem)
+    device = _qpu_device(client, execution.device_name)
+    execution = execution.model_copy(
+        update={"device_name": device.device_name or device.backend_name}
+    )
+    run = _QPURun(
+        client=client,
+        device=device,
+        problem=qubo,
+        experiment_name=execution.experiment_name,
+        timeout=5400.0 if execution.timeout is None else execution.timeout,
+    )
+    scope = _QPU_RUN.set(run)
+    try:
+        result = algorithm.run(problem, execution=execution, mode="platform")
+    finally:
+        _QPU_RUN.reset(scope)
+    quantum = result.quantum.model_dump()
+    quantum.update(
+        job_ids=[job.id for job in run.jobs],
+        qos_job_ids=[qos_job_id for job in run.jobs for qos_job_id in job.qos_job_ids],
+        qpu_metadata=run.metadata,
+    )
+    return _validated_result_update(result, quantum=quantum, **run.execution())
 
 
 __all__ = [
