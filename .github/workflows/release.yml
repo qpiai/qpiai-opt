@@ -1,4 +1,4 @@
-name: Release through private GitLab
+name: Release
 
 on:
   push:
@@ -20,14 +20,13 @@ jobs:
           SDK_SHA: ${{ github.sha }}
           PREVIOUS_SHA: ${{ github.event.before }}
           SDK_REPOSITORY: ${{ github.repository }}
-          GITLAB_TRIGGER_TOKEN: ${{ secrets.GITLAB_TRIGGER_TOKEN }}
+          RUNTIME_RELEASE_TOKEN: ${{ secrets.RUNTIME_RELEASE_TOKEN }}
         run: |
           python3 - <<'PY'
           import json
           import os
           import re
           import tomllib
-          import urllib.parse
           import urllib.request
 
           def version(sha):
@@ -48,17 +47,19 @@ jobs:
           if previous != '0' * 40 and current == version(previous):
               print('SDK version unchanged; no release requested.')
           else:
-              token = os.environ['GITLAB_TRIGGER_TOKEN']
+              token = os.environ['RUNTIME_RELEASE_TOKEN']
               if not token:
-                  raise SystemExit('Configure the GITLAB_TRIGGER_TOKEN repository secret')
-              body = urllib.parse.urlencode({
-                  'token': token, 'ref': 'main', 'inputs[sdk_sha]': sha,
-              }).encode()
+                  raise SystemExit('Configure the RUNTIME_RELEASE_TOKEN repository secret')
               request = urllib.request.Request(
-                  'https://gitlab-test.qpiai.tech/api/v4/projects/725/trigger/pipeline',
-                  data=body, method='POST',
+                  'https://api.github.com/repos/qpiai/opt-sdk-local-runtime/actions/workflows/release.yml/dispatches',
+                  data=json.dumps({'ref': 'main', 'inputs': {'sdk_sha': sha}}).encode(),
+                  headers={
+                      'Authorization': 'Bearer ' + token,
+                      'Accept': 'application/vnd.github+json',
+                      'X-GitHub-Api-Version': '2022-11-28',
+                  },
+                  method='POST',
               )
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  pipeline = json.load(response)
-              print('Private release pipeline:', pipeline['web_url'])
+              with urllib.request.urlopen(request, timeout=30):
+                  print('Release requested for version', current)
           PY
