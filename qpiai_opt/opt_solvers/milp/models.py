@@ -21,7 +21,14 @@ from pydantic import (
 
 from ..._numeric import is_finite_real
 from ...opt_modeller.model import Model
-from ..result_base import TimedSolveResult, _common_linear_outcome
+from ..result_base import (
+    TimedSolveResult,
+    _Allocation,
+    _common_linear_outcome,
+    _Hardware,
+    _Tier,
+    _validate_result_lifecycle,
+)
 
 
 def _finite_result_number(value, description, *, non_negative=False):
@@ -70,12 +77,18 @@ def _ranging_mapping(value, description):
 _MIP_ABSOLUTE_GAP = 1e-6
 
 
-def _bound_matches(objective, bound, *, problem_class="MILP"):
+def _bound_matches(objective, bound, *, problem_class="MILP", sense=None):
     """Distinguish a closed MIP bound from a solve stopped at a gap tolerance."""
 
-    return objective == bound or (
-        problem_class == "LP" and abs(objective - bound) <= _MIP_ABSOLUTE_GAP
-    )
+    if objective == bound:
+        return True
+    difference = abs(objective - bound)
+    if problem_class == "LP":
+        return difference <= _MIP_ABSOLUTE_GAP
+    # Independent rounding may move a closed bound past the incumbent. A bound
+    # on its valid side still represents an open gap, however small it is.
+    reversed_bound = (sense == "MIN" and bound > objective) or (sense == "MAX" and bound < objective)
+    return reversed_bound and difference <= 4 * max(math.ulp(objective), math.ulp(bound))
 
 
 def _validate_bound_direction(objective, bound, sense):
@@ -712,7 +725,7 @@ class SolveResult(TimedSolveResult):
 
         _validate_bound_direction(self.objective, self.best_bound, self.sense)
         difference = abs(self.objective - self.best_bound)
-        matches = _bound_matches(self.objective, self.best_bound, problem_class=self.problem_class)
+        matches = _bound_matches(self.objective, self.best_bound, problem_class=self.problem_class, sense=self.sense)
         # An optimal MIP status means the gap closed to the configured mip_rel_gap or
         # mip_abs_gap, so objective and bound need not match exactly; the bound-side checks
         # above and the gap consistency check below still apply. An LP has no such gap.
@@ -744,10 +757,10 @@ class JobSubmissionResponse(BaseModel):
     message: str
     problem_id: str
     storage_id: str
-    hardware: str | None = None
-    tier: str | None = None
+    hardware: _Hardware | None = None
+    tier: _Tier | None = None
     hardware_label: str | None = None
-    allocation: str | None = None
+    allocation: _Allocation | None = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -770,10 +783,10 @@ class JobStatusResponse(BaseModel):
     completed_at: str | None = None
     compute_time_s: float | None = None
     solver_time_s: float | None = None
-    hardware: str | None = None
-    tier: str | None = None
+    hardware: _Hardware | None = None
+    tier: _Tier | None = None
     hardware_label: str | None = None
-    allocation: str | None = None
+    allocation: _Allocation | None = None
     credits_used: int | None = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
@@ -798,8 +811,4 @@ class JobStatusResponse(BaseModel):
 
     @model_validator(mode="after")
     def validate_result_lifecycle(self):
-        if self.status == "completed" and self.result is None:
-            raise ValueError("a completed job must include its result")
-        if self.status != "completed" and self.result is not None:
-            raise ValueError("only a completed job may include a result")
-        return self
+        return _validate_result_lifecycle(self)

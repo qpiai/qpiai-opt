@@ -2,13 +2,13 @@
 
 When QpiAI Opt materially supports published work, cite the exact package version.
 
-> QpiAI. *QpiAI Opt SDK*, version 1.1.0, 2026. https://github.com/qpiai/qpiai-opt
+> QpiAI. *QpiAI Opt SDK*, version 1.1.1, 2026. https://github.com/qpiai/qpiai-opt
 
 ```bibtex
-@software{qpiai_opt_1_1_0,
+@software{qpiai_opt_1_1_1,
   author  = {{QpiAI}},
   title   = {QpiAI Opt SDK},
-  version = {1.1.0},
+  version = {1.1.1},
   year    = {2026},
   url     = {https://github.com/qpiai/qpiai-opt}
 }

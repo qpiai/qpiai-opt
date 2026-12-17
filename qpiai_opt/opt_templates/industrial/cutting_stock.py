@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from collections import Counter
+from collections import Counter, deque
 from dataclasses import dataclass
 from fractions import Fraction
 
@@ -216,9 +216,8 @@ class CuttingStockOptimization(Template):
             position += 1
 
     def _cuts(self, values):
-        """Return the cut stock items as ``(stock type, piece indices)``."""
+        """Yield ``(stock type, piece indices, multiplicity)`` for the used patterns."""
 
-        cuts = []
         if not self.arc_flow:
             for s in range(len(self.stocks)):
                 for r in range(self._bound(s)):
@@ -226,48 +225,75 @@ class CuttingStockOptimization(Template):
                         pieces = []
                         for i in range(len(self.pieces)):
                             pieces += [i] * int(round(values.get(f"x[{s},{r},{i}]", 0)))
-                        cuts.append((s, pieces))
-            return cuts
-        flows = {}
+                        yield s, pieces, 1
+            return
+        flows, losses = {}, []
         for name, value in values.items():
-            if name.startswith("f[") and value > 0.5:
+            if not name.startswith(("f[", "w[", "z[")):
+                continue
+            count = round(value)
+            if count < 0 or abs(value - count) > 1e-6:
+                raise ValueError(f"Cutting-stock flow {name!r} must be a non-negative whole number")
+            if not count:
+                continue
+            if name.startswith("f["):
                 s, p, q, i = (int(part) for part in name[2:-1].split(","))
-                flows.setdefault(s, {}).setdefault(p, []).append([q, i, int(round(value))])
+                if not 0 <= s < len(self.stocks) or not 0 <= i < len(self.pieces) or q - p != self.widths[i] or not 0 <= p < q <= self.stock_widths[s]:
+                    raise ValueError(f"Cutting-stock result contains an invalid piece arc {name!r}")
+                flows.setdefault(s, {}).setdefault(p, deque()).append([q, i, count])
+            elif name.startswith("w["):
+                s, p = (int(part) for part in name[2:-1].split(","))
+                if not 0 <= s < len(self.stocks) or not 0 <= p < self.stock_widths[s]:
+                    raise ValueError(f"Cutting-stock result contains an invalid trim arc {name!r}")
+                losses.append((s, p, count))
+        for s, p, count in losses:
+            flows.setdefault(s, {}).setdefault(p, deque()).append([None, None, count])
         for s in range(len(self.stocks)):
             graph = flows.get(s, {})
-            for _ in range(int(round(values.get(f"z[{s}]", 0)))):
-                # Follow one unit of flow from the start of the stock to its end.
-                p, pieces = 0, []
-                while True:
-                    step = next((arc for arc in graph.get(p, []) if arc[2] > 0), None)
-                    if step is None:
-                        break
-                    step[2] -= 1
-                    pieces.append(step[1])
-                    p = step[0]
-                cuts.append((s, pieces))
-        return cuts
+            remaining = int(round(values.get(f"z[{s}]", 0)))
+            capacity = self.stock_widths[s]
+            while remaining:
+                p, pieces, path = 0, [], []
+                while p is not None and p != capacity:
+                    arcs = graph.get(p)
+                    if not arcs:
+                        raise ValueError("Cutting-stock result has an incomplete pattern flow")
+                    step = arcs[0]
+                    path.append((arcs, step))
+                    p, piece, _ = step
+                    if piece is not None:
+                        pieces.append(piece)
+                count = min(remaining, *(step[2] for _, step in path)) if path else remaining
+                for arcs, step in path:
+                    step[2] -= count
+                    if not step[2]:
+                        arcs.popleft()
+                remaining -= count
+                yield s, pieces, count
+            if any(graph.values()):
+                raise ValueError("Cutting-stock result has unused pattern flow")
 
     def _decode(self, values, result):
-        cuts = self._cuts(values)
         violations = []
-        made = np.zeros(len(self.pieces), dtype=np.int64)
-        used = np.zeros(len(self.stocks), dtype=np.int64)
+        made = [0] * len(self.pieces)
+        used = [0] * len(self.stocks)
+        patterns = Counter()
         unused_width, empty_rolls = 0, 0
-        for s, pieces in cuts:
-            used[s] += 1
-            np.add.at(made, pieces, 1)
+        for s, pieces, count in self._cuts(values):
+            used[s] += count
+            for i in pieces:
+                made[i] += count
+            patterns[s, tuple(sorted(pieces))] += count
             width = sum(self.widths[i] for i in pieces)
             if width > self.stock_widths[s]:
                 length = float(width * self.length_unit - Fraction(self.kerf))
                 violations.append(f"A stock item of type {self.stocks[s]!r} is cut into {length:g}, beyond its length")
-            unused_width += max(self.stock_widths[s] - width, 0)
-            empty_rolls += not pieces
+            unused_width += count * max(self.stock_widths[s] - width, 0)
+            empty_rolls += count if not pieces else 0
         violations += [f"Piece {self.pieces[i]!r} is cut {made[i]} times, short of its demand {self.demands[i]}"
-                       for i in np.flatnonzero(made < self.demands)]
+                       for i, demand in enumerate(self.demands) if made[i] < demand]
         violations += [f"{used[s]} stock items of type {self.stocks[s]!r} are used, more than the {int(self.available[s])} available"
-                       for s in np.flatnonzero(used > self.available)]
-        patterns = Counter((s, tuple(sorted(pieces))) for s, pieces in cuts)
+                       for s, available in enumerate(self.available) if used[s] > available]
         listed = [(self.stocks[s], [self.pieces[i] for i in pieces], count)
                   for (s, pieces), count in sorted(patterns.items(), key=lambda item: (-item[1], item[0]))]
         rolls = {self.stocks[s]: int(used[s]) for s in range(len(self.stocks)) if used[s]}

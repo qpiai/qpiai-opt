@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
+from heapq import heappop, heappush
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -25,12 +27,53 @@ class MaskSolution(Solution):
     stitches: int
 
 
-def _rectangle_distance(a, b):
-    """Euclidean distance between axis-aligned rectangles ``(x0, y0, x1, y1)`` (rows)."""
+def _rectangle_pairs(boxes, owner, spacing):
+    """Find conflicts and stitches using a sweep over rectangle projections."""
 
-    dx = np.maximum(0.0, np.maximum(b[None, :, 0] - a[:, None, 2], a[:, None, 0] - b[None, :, 2]))
-    dy = np.maximum(0.0, np.maximum(b[None, :, 1] - a[:, None, 3], a[:, None, 1] - b[None, :, 3]))
-    return np.hypot(dx, dy)
+    # Choose the axis with fewer interval overlaps to reduce candidate comparisons.
+    with np.errstate(over="ignore"):
+        overlap_counts = [sum(np.searchsorted(np.sort(boxes[:, axis]), boxes[:, axis + 2] + spacing,
+                                             side="right")) for axis in (0, 1)]
+    axis = int(overlap_counts[1] < overlap_counts[0])
+    other = 1 - axis
+    margin = 4 * math.ulp(spacing)
+    lower_spacing, upper_spacing = spacing - margin, spacing + margin
+    spacing_squared = None
+    active, ends = {}, []
+    touching = {}
+    conflicts, stitches = [], []
+    for i in np.argsort(boxes[:, axis], kind="stable").tolist():
+        box = boxes[i].tolist()
+        while ends and box[axis] - ends[0][0] > spacing:
+            _, expired = heappop(ends)
+            if spacing:
+                del active[expired]
+            else:
+                del touching[owner[expired]][expired]
+        neighbours = active if spacing else touching.setdefault(owner[i], {})
+        for j, previous in neighbours.items():
+            along = max(0.0, box[axis] - previous[axis + 2])
+            across = max(0.0, box[other] - previous[other + 2], previous[other] - box[other + 2])
+            if owner[i] == owner[j]:
+                if along == across == 0:
+                    stitches.append((min(i, j), max(i, j)))
+            elif along <= spacing and across <= spacing:
+                distance = math.hypot(along, across)
+                if distance < lower_spacing:
+                    conflicts.append((min(i, j), max(i, j)))
+                elif distance <= upper_spacing:
+                    # Compare the exact endpoint differences when rounding the gaps
+                    # and their norm could affect the strict spacing test.
+                    if spacing_squared is None:
+                        spacing_squared = Fraction(spacing) ** 2
+                    dx = max(0, Fraction(box[axis]) - Fraction(previous[axis + 2]))
+                    dy = max(0, Fraction(box[other]) - Fraction(previous[other + 2]),
+                             Fraction(previous[other]) - Fraction(box[other + 2]))
+                    if dx * dx + dy * dy < spacing_squared:
+                        conflicts.append((min(i, j), max(i, j)))
+        neighbours[i] = box
+        heappush(ends, (box[axis + 2], i))
+    return tuple(np.array(sorted(pairs), dtype=np.int64).reshape(-1, 2) for pairs in (conflicts, stitches))
 
 
 class LithographyMaskDecomposition(Template):
@@ -62,11 +105,7 @@ class LithographyMaskDecomposition(Template):
             owner += [f] * len(shape)
         boxes = np.concatenate(rectangles) if rectangles else np.empty((0, 4))
         owner = np.array(owner, dtype=np.int64)
-        distance = _rectangle_distance(boxes, boxes)
-        upper = np.triu(np.ones_like(distance, dtype=bool), k=1)
-        same = owner[:, None] == owner[None, :]
-        conflicts = np.argwhere(upper & ~same & (distance < spacing))
-        stitches = np.argwhere(upper & same & (distance <= 0.0))
+        conflicts, stitches = _rectangle_pairs(boxes, owner.tolist(), spacing)
         self._setup([label for label, _ in items], owner, conflicts, stitches, masks, conflict_weight, stitch_weight)
 
     @classmethod
@@ -231,9 +270,10 @@ class LithographyMaskDecomposition(Template):
                 violations.append(f"Fragment {f} of feature {self.labels[self.owner[f]]!r} is not assigned exactly one mask")
             mask[f] = chosen[0] if chosen else 0
         objective, clash, cut = self._cost(mask)
-        masks = {}
-        for f, label in enumerate(self.labels):
-            fragments = mask[self.owner == f].tolist()
-            masks[label] = fragments[0] if len(fragments) == 1 else fragments
+        by_feature = [[] for _ in self.labels]
+        for feature, color in zip(self.owner, mask.tolist()):
+            by_feature[feature].append(color)
+        masks = {label: colors[0] if len(colors) == 1 else colors
+                 for label, colors in zip(self.labels, by_feature)}
         conflicts = [(self.labels[self.owner[a]], self.labels[self.owner[b]]) for a, b in self.conflicts[clash].tolist()]
         return MaskSolution(objective, tuple(violations), result, masks, conflicts, int(cut.sum()))

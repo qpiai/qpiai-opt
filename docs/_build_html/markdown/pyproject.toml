@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "qpiai-opt"
-version = "1.1.0"
+version = "1.1.1"
 description = "Optimization modelling, interoperability, local solving, and QpiAI Platform SDK"
 readme = "README.md"
 license = "Apache-2.0"
@@ -35,8 +35,8 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/qpiai/qpiai-opt"
-Documentation = "https://github.com/qpiai/qpiai-opt/blob/main/docs/index.md"
+Homepage = "https://opt.qpiai.tech/"
+Documentation = "https://opt-docs.qpiai.tech/"
 Issues = "https://github.com/qpiai/qpiai-opt/issues"
 Source = "https://github.com/qpiai/qpiai-opt"
 

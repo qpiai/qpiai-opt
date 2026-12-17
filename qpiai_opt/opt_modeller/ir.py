@@ -8,6 +8,7 @@ import numbers
 import re
 from collections.abc import Mapping
 from copy import deepcopy
+from fractions import Fraction as Rational
 from pathlib import Path
 from typing import Any
 
@@ -558,14 +559,14 @@ def _model_from_ir(data: Mapping[str, Any]) -> Model:
 
             def signature(expression):
                 return (
-                    expression.constant,
+                    sum(map(Rational, expression._constant_contributions), Rational()),
                     tuple(
                         sorted(
                             (
                                 tuple(variable.name for variable in term.variables),
-                                term.coefficient,
+                                sum(map(Rational, term._coefficient_contributions), Rational()),
                             )
-                            for term in expression.terms
+                            for term in expression._grouped_terms()
                         )
                     ),
                 )

@@ -57,7 +57,7 @@ def _normalize_linear_objective(costs, offset, names, lower=None, upper=None, in
             constant += sum(Fraction(float(coefficient)) * Fraction(float(value))
                             for coefficient, value in zip(costs[fixed], lower[fixed]))
     nonzero = np.abs(native[native != 0])
-    if equalities is not None and len(nonzero) and nonzero.max() >= 2**40 and nonzero.min() <= nonzero.max() * 2**-40:
+    if equalities is not None and len(nonzero) and nonzero.min() <= nonzero.max() * 2**-32:
         if native is costs:
             native = costs.copy()
         matrix, row_lower, row_upper = equalities
@@ -65,6 +65,12 @@ def _normalize_linear_objective(costs, offset, names, lower=None, upper=None, in
         for i in np.flatnonzero((row_lower == row_upper) & np.isfinite(row_lower)):
             start, stop = rows.indptr[i:i + 2]
             columns, row = rows.indices[start:stop], rows.data[start:stop]
+            if len(columns) == 1 and native[columns[0]]:
+                column = columns[0]
+                fixed_value = Fraction(float(row_lower[i])) / Fraction(float(row[0]))
+                constant += Fraction(float(native[column])) * fixed_value
+                native[column] = 0.0
+                continue
             if (len(columns) < 2 or np.any(integrality[columns] != 1) or np.any(row != np.trunc(row))
                     or not float(row_lower[i]).is_integer()):
                 continue
@@ -271,7 +277,7 @@ def _read_highs_model(path: Path) -> tuple[highspy.Highs, highspy.HighsLp, bool]
     solver, lp, names_encoded, _, _ = _read_sized_highs_model(path)
     if _linear_solve_objective.get() is not None:
         original_costs = np.array(lp.col_cost_, dtype=float, copy=True)
-        from .local import _linear_arrays_from_highs_lp
+        from .local import _linear_arrays_from_highs_lp, _tighten_integral_rows
 
         arrays = None
         nonzero = np.abs(original_costs[original_costs != 0])
@@ -280,6 +286,30 @@ def _read_highs_model(path: Path) -> tuple[highspy.Highs, highspy.HighsLp, bool]
         domains = np.asarray([int(kind) for kind in lp.integrality_], dtype=np.int32)
         if not domains.size:
             domains = np.zeros(len(original_costs), np.int32)
+        if np.any(np.isin(domains, (1, 3, 4))) and any(
+            np.any(values != np.trunc(values)) for values in
+            (np.asarray(lp.row_lower_), np.asarray(lp.row_upper_), np.asarray(lp.a_matrix_.value_))
+        ):
+            if arrays is None:
+                arrays = _linear_arrays_from_highs_lp(lp, highspy)
+            matrix = arrays.matrix
+            _tighten_integral_rows(arrays)
+            if arrays.matrix is not matrix:
+                lp.a_matrix_.format_ = highspy.MatrixFormat.kColwise
+                lp.a_matrix_.start_ = arrays.matrix.indptr
+                lp.a_matrix_.index_ = arrays.matrix.indices
+                lp.a_matrix_.value_ = arrays.matrix.data
+                lp.row_lower_ = arrays.row_lower
+                lp.row_upper_ = arrays.row_upper
+                if solver.passModel(lp) != highspy.HighsStatus.kOk:
+                    raise RuntimeError("HiGHS could not apply integer constraint normalization")
+            else:
+                rows = np.flatnonzero((arrays.row_lower != lp.row_lower_) | (arrays.row_upper != lp.row_upper_)).astype(np.int32)
+                if len(rows):
+                    if solver.changeRowsBounds(len(rows), rows, arrays.row_lower[rows], arrays.row_upper[rows]) != highspy.HighsStatus.kOk:
+                        raise RuntimeError("HiGHS could not tighten integer constraint bounds")
+                    lp.row_lower_ = arrays.row_lower
+                    lp.row_upper_ = arrays.row_upper
         costs, offset = _normalize_linear_objective(
             original_costs, lp.offset_, list(lp.col_names_), np.asarray(lp.col_lower_), np.asarray(lp.col_upper_),
             domains, equalities=None if arrays is None else (arrays.matrix, arrays.row_lower, arrays.row_upper),

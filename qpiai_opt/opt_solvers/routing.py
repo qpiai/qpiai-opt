@@ -762,8 +762,20 @@ def solve(
             )
         from ..quantum.core import run_algorithm
 
+        if isinstance(algorithm, dict):
+            from ._quantum_requests import _algorithm_from_request
+
+            algorithm = _algorithm_from_request(algorithm)
+        if isinstance(execution, dict):
+            from ..quantum.types import QuantumRun
+
+            execution = QuantumRun.model_validate(execution)
+
         hardware = options.pop("hardware", None)
         tier = options.pop("tier", None)
+        for name in ("time_limit", "mip_rel_gap", "node_limit", "num_reads", "num_sweeps", "seed"):
+            if name in options and options[name] is None:
+                del options[name]
         if options:
             raise ValueError(
                 "gate-based optimization call contains unsupported options: " + ", ".join(sorted(options))
@@ -787,6 +799,9 @@ def solve(
         return result
     if execution_supplied:
         raise ValueError("execution= is valid only when algorithm= selects a quantum algorithm")
+    hardware = options.get("hardware")
+    if isinstance(hardware, str) and hardware.strip().lower() == "qpu":
+        Client._routing_fields(hardware, None)
     if mode == "platform" and isinstance(problem, (str, Path)):
         if client is None:
             raise ValueError("mode='platform' requires client=Client(...)")

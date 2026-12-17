@@ -540,14 +540,40 @@ def binary_budget_penalty(variables, costs, budget, weight, *, name="budget"):
     return penalty + squared_penalty(variables, groups, coefficients, targets, weight)
 
 
+def _add_binary_limit_carries(model, variables, weights, upper, label, *, complement=False):
+    """Encode a weighted binary sum plus slack as a digit-wise integer equality."""
+
+    from ..opt_modeller import Integer, dot
+
+    base = 2**20
+    digits = weights
+    carry = 0
+    place = 0
+    while upper or any(digits):
+        upper, digit = divmod(upper, base)
+        digits, coefficients = zip(*(divmod(weight, base) for weight in digits))
+        slack = Integer(f"slack[{label},{place}]", 0, base - 1)
+        outgoing = Integer(f"carry[{label},{place}]", 0, len(variables)) if upper or any(digits) else 0
+        selected = dot(coefficients, variables)
+        if complement:
+            selected = -selected
+            digit -= sum(coefficients)
+        model.add_constraint(carry + selected + slack == digit + base * outgoing, label=f"{label}_{place}")
+        carry = outgoing
+        place += 1
+
+
 def budget_exceeded(costs, budget, total):
-    """Check an integer budget exactly, with one ULP for fractional cost summation."""
+    """Compare selected costs with the budget in the units supplied by the caller."""
 
     if budget == math.inf:
         return False
     if all(isinstance(value, numbers.Integral) or float(value).is_integer() for value in costs):
         return sum(map(int, costs)) > math.floor(budget)
-    return any(value > budget for value in costs) or total > math.nextafter(budget, math.inf)
+    rounded = math.fsum(costs)
+    if rounded != budget:
+        return rounded > budget
+    return sum((Fraction(float(value)) for value in costs), Fraction()) > Fraction(budget)
 
 
 def balance_scale(amount):
@@ -568,7 +594,8 @@ def _quadratized(model):
 
     if not model.constraints and model.objective is not None and model.objective.degree() <= 2:
         return model
-    reduction = hubo_to_qubo(model.to_hubo_dict(), matrix_format="upper")
+    terms = model._to_hubo_dict(allow_rounded_offset=not model.constraints)
+    reduction = hubo_to_qubo(terms, matrix_format="upper")
     variables = [Binary(name) for name in reduction.variable_names]
     keys = np.array(list(reduction.qubo), dtype=np.int64).reshape(-1, 2)
     values = np.array(list(reduction.qubo.values()), dtype=np.float64)
@@ -600,7 +627,9 @@ def _linearized(model):
 
     from ..opt_modeller import Binary, Continuous
 
-    polynomial = model.to_hubo_dict()
+    polynomial = model._to_hubo_dict(allow_rounded_offset=not model.constraints)
+    if not model.constraints:
+        polynomial.pop((), None)
     x = {name: Binary(name) for name in model.hubo_variable_names}
     milp = Model(model.name)
     terms = []
@@ -615,6 +644,9 @@ def _linearized(model):
         else:
             milp.add_constraint(product >= quicksum(x[name] for name in factors) - (len(factors) - 1))
         terms.append(coefficient * product)
+    if not model.constraints:
+        sign = -1 if model.sense == "MAX" else 1
+        terms.extend(sign * value for value in model.objective._constant_contributions)
     objective = quicksum(terms)
     if model.sense == "MAX":
         milp.maximize(-objective)

@@ -15,10 +15,12 @@ def _canonical_term(term):
     return tuple(sorted(set(term), key=_label_key))
 
 
-def expression_to_polynomial_dict(expression):
+def expression_to_polynomial_dict(expression, *, allow_rounded_offset=False):
     """Convert a symbolic binary expression to a canonical HUBO dictionary."""
 
-    contributions = [((), float(expression.constant))] if expression.constant else []
+    from ..converters import _round_polynomial_coefficients
+
+    contributions = [((), value) for value in expression._constant_contributions if value]
     names = {}
     for term in expression.terms:
         term_names = []
@@ -29,9 +31,9 @@ def expression_to_polynomial_dict(expression):
             names[variable.name] = variable
             term_names.append(variable.name)
         key = _canonical_term(term_names)
-        contributions.append((key, float(term.coefficient)))
+        contributions.extend((key, value) for value in term._coefficient_contributions)
     try:
-        totals = fsum_by_key(contributions)
+        totals = _round_polynomial_coefficients(contributions, "HUBO", allow_rounded_offset=allow_rounded_offset)
         return {key: value for key, value in totals.items() if value != 0.0}
     except OverflowError as exc:
         raise ValueError("HUBO coefficient aggregation overflowed; rescale the expression") from exc

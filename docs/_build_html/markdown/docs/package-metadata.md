@@ -4,7 +4,7 @@
 | --- | --- |
 | Distribution | `qpiai-opt` |
 | Import package | `qpiai_opt` |
-| Version | `1.1.0` |
+| Version | `1.1.1` |
 | License | Apache-2.0 |
 | Python | CPython 3.11–3.14 |
 | Operating systems | Linux, macOS, Windows |

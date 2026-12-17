@@ -5,7 +5,7 @@ from __future__ import annotations
 import numbers
 from datetime import datetime
 from enum import Enum
-from typing import Any, List, Optional
+from typing import Any, List, Literal, Optional
 
 from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -162,11 +162,41 @@ class Job(PlatformModel):
     credits_used: Optional[int] = None
     credits_reserved: Optional[int] = None
     compute_resource_id: Optional[str] = None
-    hardware: Optional[str] = None
+    hardware: Literal["cpu", "gpu", "qpu"] | None = None
     solver_tier: Optional[str] = None
     hardware_label: Optional[str] = None
-    execution_mode: Optional[str] = None
+    execution_mode: Literal["platform"] = "platform"
+    allocation: Literal["shared", "dedicated"] | None = None
+    tier: Optional[str] = None
     qos_job_ids: List[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_backend_routing(cls, value):
+        if not isinstance(value, dict):
+            return value
+        data = dict(value)
+        mode = data.get("execution_mode")
+        if mode in ("shared", "dedicated", "", None):
+            data["execution_mode"] = "platform"
+            if mode:
+                if data.get("allocation") not in (None, mode):
+                    raise ValueError("execution_mode and allocation report different platform allocations")
+                data["allocation"] = mode
+        hardware = cls.optional_non_empty_string(data.get("hardware"), "hardware")
+        if hardware is not None:
+            hardware = hardware.lower()
+            if hardware not in ("cpu", "gpu", "qpu"):
+                raise ValueError("hardware must be cpu, gpu or qpu")
+        data["hardware"] = hardware
+        wire_tier = cls.optional_non_empty_string(data.get("solver_tier"), "solver_tier")
+        tier = None if hardware == "qpu" or (wire_tier or "").lower() == "qpu" else wire_tier
+        if wire_tier is not None and data.get("tier") not in (None, tier):
+            raise ValueError("tier and solver_tier report different platform tiers")
+        if hardware == "qpu" and data.get("tier") is not None:
+            raise ValueError("QPU execution cannot report a classical tier")
+        data["tier"] = tier if wire_tier is not None else data.get("tier")
+        return data
 
     @field_validator("id", "status", mode="before")
     @classmethod
@@ -193,7 +223,7 @@ class Job(PlatformModel):
         "hardware",
         "solver_tier",
         "hardware_label",
-        "execution_mode",
+        "tier",
         mode="before",
     )
     @classmethod

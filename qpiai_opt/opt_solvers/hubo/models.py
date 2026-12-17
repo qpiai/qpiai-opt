@@ -16,9 +16,17 @@ from pydantic import (
     model_validator,
 )
 
-from ..._numeric import fsum_by_key, is_finite_real
+from ..._numeric import is_finite_real
 from ..._validation import _coefficient_mapping
-from ..result_base import TimedSolveResult
+from ...opt_modeller.converters import _round_polynomial_coefficients
+from ...opt_modeller.utils.exceptions import NumericalStabilityError
+from ..result_base import (
+    TimedSolveResult,
+    _Allocation,
+    _Hardware,
+    _Tier,
+    _validate_result_lifecycle,
+)
 
 SOLVER_CONFIG_PARAMS = {
     "num_sweeps",
@@ -107,7 +115,7 @@ class HUBOProblem(BaseModel):
         if not isinstance(model, Model):
             raise TypeError("from_model expects a qpiai_opt.opt_modeller.Model")
         with model._compilation_transaction():
-            polynomial = model.to_hubo_dict(**compile_options)
+            polynomial = model._to_hubo_dict(allow_rounded_offset=True, **compile_options)
             sign = -1.0 if model.sense == "MAX" else 1.0
             problem = cls(
                 num_variables=len(model.hubo_variable_names),
@@ -181,7 +189,7 @@ class HUBOProblem(BaseModel):
             coefficient_contributions.append((canonical_term, float(coefficient)))
 
         try:
-            totals = fsum_by_key(coefficient_contributions)
+            totals = _round_polynomial_coefficients(coefficient_contributions, "HUBO")
             normalized = {
                 term: coefficient for term, coefficient in totals.items() if coefficient != 0.0
             }
@@ -189,6 +197,8 @@ class HUBOProblem(BaseModel):
             raise ValueError(
                 "HUBO coefficient aggregation overflowed; rescale the problem"
             ) from exc
+        except NumericalStabilityError as exc:
+            raise ValueError(str(exc)) from exc
 
         try:
             coefficient_scale = math.fsum(abs(value) for value in normalized.values())
@@ -303,10 +313,10 @@ class JobSubmissionResponse(BaseModel):
     status: Literal["pending", "running", "completed", "failed", "cancelled", "unknown"]
     message: str
     problem_id: Optional[str] = None
-    hardware: Optional[str] = None
-    tier: Optional[str] = None
+    hardware: Optional[_Hardware] = None
+    tier: Optional[_Tier] = None
     hardware_label: Optional[str] = None
-    allocation: Optional[str] = None
+    allocation: Optional[_Allocation] = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -331,10 +341,10 @@ class JobStatusResponse(BaseModel):
     completed_at: Optional[str] = None
     solver_time_s: Optional[float] = None
     compute_time_s: Optional[float] = None
-    hardware: Optional[str] = None
-    tier: Optional[str] = None
+    hardware: Optional[_Hardware] = None
+    tier: Optional[_Tier] = None
     hardware_label: Optional[str] = None
-    allocation: Optional[str] = None
+    allocation: Optional[_Allocation] = None
     credits_used: Optional[int] = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
@@ -369,8 +379,4 @@ class JobStatusResponse(BaseModel):
 
     @model_validator(mode="after")
     def validate_result_lifecycle(self):
-        if self.status == "completed" and self.result is None:
-            raise ValueError("a completed job must include its result")
-        if self.status != "completed" and self.result is not None:
-            raise ValueError("only a completed job may include a result")
-        return self
+        return _validate_result_lifecycle(self)

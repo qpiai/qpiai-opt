@@ -385,6 +385,7 @@ def run_algorithm(
         raise ValueError("QuantumRun.seed applies only to local execution")
     if execution.shots > _QPU_MAX_SHOTS:
         raise ValueError(f"QPU jobs accept at most {_QPU_MAX_SHOTS} shots per circuit")
+    timeout = 5400.0 if execution.timeout is None else Client.validate_timeout(execution.timeout, "timeout")
     qubo = _qpu_problem(problem)
     device = _qpu_device(client, execution.device_name)
     execution = execution.model_copy(
@@ -395,20 +396,24 @@ def run_algorithm(
         device=device,
         problem=qubo,
         experiment_name=execution.experiment_name,
-        timeout=5400.0 if execution.timeout is None else execution.timeout,
+        timeout=timeout,
     )
     scope = _QPU_RUN.set(run)
     try:
         result = algorithm.run(problem, execution=execution, mode="platform")
     finally:
         _QPU_RUN.reset(scope)
-    quantum = result.quantum.model_dump()
-    quantum.update(
-        job_ids=[job.id for job in run.jobs],
-        qos_job_ids=[qos_job_id for job in run.jobs for qos_job_id in job.qos_job_ids],
-        qpu_metadata=run.metadata,
-    )
-    return _validated_result_update(result, quantum=quantum, **run.execution())
+    try:
+        quantum = result.quantum.model_dump()
+        quantum.update(
+            job_ids=[job.id for job in run.jobs],
+            qos_job_ids=[qos_job_id for job in run.jobs for qos_job_id in job.qos_job_ids],
+            qpu_metadata=run.metadata,
+        )
+        return _validated_result_update(result, quantum=quantum, **run.execution())
+    except (TypeError, ValueError) as exc:
+        run._note(exc, "could not validate the completed quantum result")
+        raise
 
 
 __all__ = [

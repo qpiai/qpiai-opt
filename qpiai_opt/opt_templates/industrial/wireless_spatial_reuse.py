@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
 from ...opt_modeller import Binary, Continuous, Model, dot, quicksum
+from ...opt_modeller.utils.exceptions import NumericalStabilityError
 from .._base import (
     Solution,
     Template,
@@ -18,8 +20,6 @@ from .._base import (
     real_array,
     strictly_above,
 )
-
-_TOLERANCE = 1e-6
 
 
 @dataclass(frozen=True)
@@ -63,6 +63,7 @@ class WirelessSpatialReuse(Template):
                 pairs.add((min(a, b), max(a, b)))
         self.conflicts = np.array(sorted(pairs), dtype=np.int64).reshape(-1, 2)
         self.gains = None
+        allow_enabling_links = False
         if gains is not None:
             self.gains = real_array(gains, "gains", ndim=2, nonnegative=True)
             if self.gains.shape != (n, n):
@@ -80,12 +81,20 @@ class WirelessSpatialReuse(Template):
                 raise ValueError("power_control needs a positive noise: without noise the SINR depends only on power "
                                  "ratios, so links at zero power would meet any threshold")
             # A link that fails the threshold alone, at full power, can never be scheduled.
-            alone = np.diag(self.gains) * self.powers
-            self.usable = alone >= self.threshold * self.noise * (1 - _TOLERANCE)
-            self.usable &= alone > 0 if self.threshold > 0 else True
+            signal = [Fraction(float(gain)) * Fraction(float(power))
+                      for gain, power in zip(np.diag(self.gains), self.powers)]
+            required = Fraction(self.threshold) * Fraction(self.noise)
+            self.usable = np.array([value >= required and (value > 0 or not self.threshold)
+                                    for value in signal], dtype=bool)
+            self._variable_power = self.power_control and self.threshold > 0
+            # At zero noise and threshold, an interfering link can make a zero
+            # signal ratio defined. Its scheduling weight may be nonpositive.
+            allow_enabling_links = not (self.noise or self.threshold) and any(
+                not value and weight > 0 for value, weight in zip(signal, self.weights)
+            )
         else:
             self.usable = np.ones(n, dtype=bool)
-        self.candidates = np.flatnonzero(self.usable & (self.weights > 0))
+        self.candidates = np.flatnonzero(self.usable & ((self.weights > 0) | allow_enabling_links))
 
     def _formulation(self, formulation):
         # The physical model's default is its exact MILP.
@@ -126,24 +135,57 @@ class WirelessSpatialReuse(Template):
         return model
 
     def _sinr_constraints(self, model, x, links):
-        G, beta = self.gains, self.threshold
+        def scaled_expression(coefficient, expression):
+            # The gains and powers are binary fractions. Retain the parts of
+            # their products so the inactive link bound uses the same terms.
+            parts = []
+            while coefficient:
+                value = float(coefficient)
+                if not value:
+                    raise NumericalStabilityError("A normalized SINR coefficient is below binary64 resolution")
+                parts.append(value * expression)
+                coefficient -= Fraction(value)
+            return quicksum(parts)
+
+        G = self.gains
+        beta = Fraction(self.threshold)
+        required = beta * Fraction(self.noise)
+        caps = {m: Fraction(float(self.powers[m])) for m in links}
+        rows = {}
+        for link in links:
+            signal = Fraction(float(G[link, link])) * caps[link]
+            incoming = {m: Fraction(float(G[m, link])) * caps[m]
+                        for m in links if m != link and G[m, link] and caps[m]}
+            if not beta:
+                if not self.noise and not signal:
+                    rows[link] = incoming
+                continue
+            interference = {m: beta * gain for m, gain in incoming.items()}
+            worst = sum(interference.values(), required)
+            if not self._variable_power and signal >= worst:
+                continue
+            largest = max(signal, worst)
+            unit = Fraction(2) ** (largest.numerator.bit_length() - largest.denominator.bit_length())
+            rows[link] = (signal / unit, required / unit, {m: value / unit for m, value in interference.items()})
         for c in range(self.channels):
-            if self.power_control:
-                power = {link_index: Continuous(f"p[{link_index},{c}]", 0.0, float(self.powers[link_index])) for link_index in links}
-                for link_index in links:
-                    model.add_constraint(power[link_index] <= float(self.powers[link_index]) * x[link_index, c])
-            else:
-                power = {link_index: float(self.powers[link_index]) * x[link_index, c] for link_index in links}
-            for link_index in links:
-                others = [m for m in links if m != link_index and G[m, link_index] > 0]
-                # Most interference plus noise the link can see, scaled by the threshold.
-                worst = beta * (self.noise + math.fsum(G[m, link_index] * self.powers[m] for m in others))
-                interference = beta * (self.noise + quicksum(float(G[m, link_index]) * power[m] for m in others))
-                signal = float(G[link_index, link_index]) * power[link_index]
-                if self.power_control:
-                    model.add_constraint(signal >= interference - worst * (1 - x[link_index, c]), label=f"sinr[{link_index},{c}]")
-                elif worst > G[link_index, link_index] * self.powers[link_index]:
-                    model.add_constraint(signal >= interference - worst * (1 - x[link_index, c]), label=f"sinr[{link_index},{c}]")
+            if not beta:
+                for link, incoming in rows.items():
+                    model.add_constraint(x[link, c] <= quicksum(x[m, c] for m in incoming), label=f"sinr[{link},{c}]")
+                continue
+            power = {link: x[link, c] for link in links}
+            if self._variable_power:
+                power = {link: Continuous(f"p[{link},{c}]", 0.0, 1.0) for link in links}
+                for link in links:
+                    model.add_constraint(power[link] <= x[link, c])
+            for link, (signal, required, incoming) in rows.items():
+                selected = x[link, c]
+                interference = quicksum(scaled_expression(value, power[m] + selected - 1)
+                                        for m, value in incoming.items())
+                if self._variable_power:
+                    residual = interference + scaled_expression(required, selected) - scaled_expression(signal, power[link])
+                else:
+                    residual = interference + scaled_expression(required - signal, selected)
+                model.add_constraint(residual <= 0, label=f"sinr[{link},{c}]")
 
     def _decode(self, values, result):
         k = self.channels
@@ -159,12 +201,28 @@ class WirelessSpatialReuse(Template):
         powers, sinr = {}, {}
         if self.gains is not None:
             for link_index, c in active.items():
-                powers[link_index] = max(float(values[f"p[{link_index},{c}]"]), 0.0) if self.power_control else float(self.powers[link_index])
+                fraction = float(values[f"p[{link_index},{c}]"]) if self._variable_power else 1.0
+                powers[link_index] = float(self.powers[link_index]) * max(fraction, 0.0)
+            exact_power = {link: Fraction(power) for link, power in powers.items()}
             for link_index, c in active.items():
-                interference = self.noise + math.fsum(self.gains[m, link_index] * powers[m] for m, d in active.items() if d == c and m != link_index)
-                signal = self.gains[link_index, link_index] * powers[link_index]
-                sinr[link_index] = signal / interference if interference > 0 else math.inf if signal > 0 else math.nan
-                if signal < self.threshold * interference * (1 - _TOLERANCE):
+                interference = sum((Fraction(float(self.gains[m, link_index])) * exact_power[m]
+                                    for m, d in active.items() if d == c and m != link_index), Fraction(self.noise))
+                signal = Fraction(float(self.gains[link_index, link_index])) * exact_power[link_index]
+                if not interference and not signal:
+                    sinr[link_index] = math.nan
+                    violations.append(f"Link {link_index} has undefined SINR because signal and interference plus noise are both zero")
+                    continue
+                if interference:
+                    ratio = signal / interference
+                    try:
+                        sinr[link_index] = float(ratio)
+                    except OverflowError:
+                        sinr[link_index] = math.inf
+                else:
+                    sinr[link_index] = math.inf
+                required = Fraction(self.threshold) * interference
+                relative_tolerance = Fraction(1, 10**6) if self._variable_power else Fraction()
+                if signal < required * (1 - relative_tolerance):
                     violations.append(f"Link {link_index} has SINR {sinr[link_index]:g} below the threshold {self.threshold:g}")
         objective = math.fsum(self.weights[list(active)])
         return SpatialReuseSolution(objective, tuple(violations), result, active, powers, sinr)

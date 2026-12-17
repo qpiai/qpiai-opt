@@ -105,7 +105,7 @@ For platform submission, prefer `QUBOProblem.from_model(model)`. It carries sens
 
 ## Relational constraints
 
-Before allocating slack, the compiler recognizes exact binary implication, at-most-one, and at-least-`n-1` structures. These exhaustive-domain identities introduce no auxiliary variables:
+Before allocating slack, the compiler recognizes binary implications, at-most-one constraints on bits or their complements, and inequalities that fix every participating bit. These rewrites require no auxiliary variables.
 
 ```python
 a, b, c = Binary("a"), Binary("b"), Binary("c")
@@ -130,8 +130,7 @@ model.add_constraint(x == a, label="link")
 Compilation adds non-negative exact penalties:
 
 - equality uses a squared residual;
-- inequality introduces bounded binary slack on the expression's rational coefficient lattice;
-- the bounded slack encoding covers the feasible residual range on that lattice.
+- a general inequality introduces bounded binary slack. For binary inputs, the compiler tightens the bound to the coefficient lattice before adding slack.
 
 Automatic penalty selection strictly separates infeasible states from the complete unconstrained objective range. It includes all source objective terms and `CustomPenalty` contributions.
 

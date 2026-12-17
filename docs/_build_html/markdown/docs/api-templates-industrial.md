@@ -103,8 +103,8 @@ Vehicle fields:
 | `cost_per_time` | 0 | Cost of one unit of time between departure and return. |
 | `depot` | 0 | Location index at which the vehicle starts and ends. |
 | `shift` | `(0, inf)` | Earliest departure and latest return. |
-| `max_distance` | unlimited | Longest route. |
-| `max_duration` | unlimited | Longest time between departure and return. |
+| `max_distance` | unlimited | Maximum total distance travelled, including the return to the depot. |
+| `max_duration` | unlimited | Maximum time from departure to return, including driving, service, and required waiting. |
 
 Order quantities and vehicle capacities must either all be numbers or all be mappings. Each vehicle leaves as late as its windows allow, so that waiting time is not charged unnecessarily.
 
@@ -142,7 +142,7 @@ print(solution.objective)  # 107.0
 evaluate(routes, result=None)
 ```
 
-`routes` holds one list of order locations per vehicle, in the order of `fleet` with each type repeated `count` times. Trailing vehicles may be omitted.
+`routes` holds one list of order locations per vehicle, in the order of `fleet` with each type repeated `count` times. Trailing vehicles may be omitted. The method returns a `FleetSolution` with the route cost and any violations. Both route limits include equality and use the supplied distance and time values. Pass a solver result as `result` to attach it to the returned solution.
 
 ### Class: `SupplyChainNetworkDesign`
 
@@ -1397,7 +1397,7 @@ GeometricCorrespondenceSelection(
 )
 ```
 
-Select the largest set of mutually consistent point matches between two point sets, and fit the rigid transform that aligns them. Two matches $(p_a,q_a)$ and $(p_b,q_b)$ are consistent if
+Select the highest-weight set of pairwise-consistent point matches and fit a proper rotation and translation. Two matches $(p_a,q_a)$ and $(p_b,q_b)$ are consistent if
 
 ```latex
 $$
@@ -1406,6 +1406,8 @@ $$
 ```
 
 where $\sigma$ is `scale` and $\beta$ is `noise_bound`.
+
+Pairwise distances alone also allow reflections. The template checks exact congruence and orientation when `noise_bound=0`. With positive noise, it checks every fitted match against the pointwise bound $\beta(1+\sigma)$. A failed check is reported in `violations`, or raises `NumericalStabilityError` if a native MILP reported a proven optimum. The optimality guarantee applies to pairwise selection.
 
 | Parameter | Type | Contract |
 | --- | --- | --- |

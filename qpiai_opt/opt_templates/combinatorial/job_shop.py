@@ -613,6 +613,8 @@ class JobShop(_Scheduling):
             self.arcs += [(a, b, 0.0) for a, b in zip(ops, ops[1:])]
             self.jobs.append(ops)
         count = len(self.jobs)
+        if not count:
+            raise ValueError("jobs must contain at least one job")
         self.setups = np.zeros((len(self.machines), count, count))
         for machine, matrix in (setup_times or {}).items():
             if machine not in position:

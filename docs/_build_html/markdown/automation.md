@@ -13,7 +13,7 @@ Start here when a script, service, or agent has to solve an optimization problem
 
 ## Set up
 
-Python 3.11–3.14 is required. Install the package and confirm the version; this guide applies to 1.1.0 and later.
+Python 3.11–3.14 is required. Install the package and confirm the version; this guide applies to 1.1.1 and later.
 
 ```bash
 python -m pip install qpiai-opt
@@ -158,17 +158,16 @@ Models and problems serialize to a versioned JSON document, the [canonical IR](d
 
 ```python
 from qpiai_opt.opt_modeller import from_ir, to_ir
-from qpiai_opt.opt_solvers import schemas
+from qpiai_opt.opt_solvers import solve
 
 request = {"problem_ir": to_ir(model), "mode": "local", "time_limit": 30}
-request_schema = schemas()["solve_request"]
 
 problem = from_ir(request["problem_ir"])
 options = {key: value for key, value in request.items() if key != "problem_ir"}
 received = solve(problem, client=client, **options)
 ```
 
-The request schemas reject unknown fields and contain no credentials; the receiving process supplies its own `Client`. They do not describe gate-based algorithms, which are configured in Python. The [schema inventory](docs/api-solvers.md#schema-inventory) lists every schema and the [request fields](docs/api-solvers.md#request-fields).
+Validate the request against `schemas()["solve_request"]` before decoding it. The schema rejects unknown fields. For a native QPU solve, set `mode="platform"` and `hardware="qpu"`. Pass the algorithm name and its settings in `algorithm`, such as `{"name": "QAOA", "reps": 2}`. In `execution`, set `device_name` to a device listed by `client.list_solvers(hardware="qpu")` and set `sample_selection` if needed. The receiving process supplies its authenticated Opt `Client`. For the full field list, see [Request fields](docs/api-solvers.md#request-fields).
 
 ## Failure handling
 

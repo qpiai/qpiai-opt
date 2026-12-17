@@ -700,7 +700,7 @@ class MILPSolver:
             # local solves do.
             result["optimality_gap"] = (
                 0.0
-                if _bound_matches(objective, bound, problem_class=result.get("problem_class", "MILP"))
+                if _bound_matches(objective, bound, problem_class=result.get("problem_class", "MILP"), sense=result.get("sense"))
                 else abs(objective - bound) / abs(objective)
                 if objective != 0
                 else None
@@ -711,7 +711,8 @@ class MILPSolver:
             outcome == "optimal"
             and solve_result.objective is not None
             and solve_result.best_bound is not None
-            and not _bound_matches(solve_result.objective, solve_result.best_bound, problem_class=solve_result.problem_class)
+            and not _bound_matches(solve_result.objective, solve_result.best_bound,
+                                   problem_class=solve_result.problem_class, sense=solve_result.sense)
         ):
             # The solver stopped at its relative or absolute gap: the bound is all it proved.
             outcome = "feasible"

@@ -44,15 +44,15 @@ class TravelingSalesman(Template):
             matrix = float_array(distances, "distances")
         except (TypeError, ValueError) as exc:
             raise ValueError("distances must be a square matrix of real numbers") from exc
-        n = len(matrix)
-        if matrix.shape != (n, n) or np.isnan(matrix).any() or np.isneginf(matrix).any():
+        if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or np.isnan(matrix).any() or np.isneginf(matrix).any():
             raise ValueError("distances must be a square matrix of real numbers or inf")
+        n = matrix.shape[0]
         cycle = flag(cycle, "cycle")
         self.allowed = np.isfinite(matrix) & ~np.eye(n, dtype=bool)
         self.distances = np.where(self.allowed, matrix, 0.0)
         self.cycle = cycle
         for name, node in (("start", start), ("end", end)):
-            if node is not None and not (isinstance(node, (int, np.integer)) and 0 <= node < n):
+            if node is not None and (isinstance(node, bool) or not isinstance(node, (int, np.integer)) or not 0 <= node < n):
                 raise ValueError(f"{name} must be a node index in 0..{n - 1}")
         if cycle and end is not None:
             raise ValueError("end applies only to open paths (cycle=False)")

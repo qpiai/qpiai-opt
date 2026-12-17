@@ -593,9 +593,24 @@
 <td>Resource the job was assigned to.</td>
 </tr>
 <tr>
-<td><code>hardware</code>, <code>solver_tier</code>, <code>hardware_label</code>, <code>execution_mode</code></td>
+<td><code>execution_mode</code></td>
+<td><code>Literal["platform"]</code></td>
+<td>Jobs returned by <code>Client</code> run on QpiAI Platform.</td>
+</tr>
+<tr>
+<td><code>hardware</code>, <code>hardware_label</code></td>
 <td><code>str | None</code></td>
-<td>Hardware category, solver tier (<code>"QPU"</code> for quantum jobs), hardware description, and shared or dedicated allocation, as the platform recorded them.</td>
+<td>Recorded hardware category (<code>"cpu"</code>, <code>"gpu"</code>, or <code>"qpu"</code>) and hardware description.</td>
+</tr>
+<tr>
+<td><code>tier</code>, <code>solver_tier</code></td>
+<td><code>str | None</code></td>
+<td><code>tier</code> is the recorded classical solver tier. On QPU jobs it is <code>None</code>. <code>solver_tier</code> retains the backend value for compatibility.</td>
+</tr>
+<tr>
+<td><code>allocation</code></td>
+<td><code>Literal["shared", "dedicated"] | None</code></td>
+<td>Recorded platform allocation.</td>
 </tr>
 <tr>
 <td><code>qos_job_ids</code></td>
@@ -915,7 +930,7 @@
 </tr>
 </tbody>
 </table>
-<p>For <code>APIError</code>, <code>status_code</code> is available when the failure came from an HTTP response. Validation errors occur before a network side effect whenever the SDK has all required information locally.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="transformations.html"><span>Previous</span><strong>Model inspection, transformations, and decoding</strong></a><a class="pager-card next" href="automation.html"><span>Next</span><strong>Automation and agent workflows</strong></a></div></footer></main>
+<p>For <code>APIError</code>, <code>status_code</code> is available when the failure came from an HTTP response. Validation errors occur before a network side effect whenever the SDK has all required information locally.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.1</p><div class="pager"><a class="pager-card previous" href="transformations.html"><span>Previous</span><strong>Model inspection, transformations, and decoding</strong></a><a class="pager-card next" href="automation.html"><span>Next</span><strong>Automation and agent workflows</strong></a></div></footer></main>
 <aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#construction">Construction</a><a class="toc-level-2" href="#authentication-and-account-operations">Authentication and account operations</a><a class="toc-level-2" href="#organizations-and-collaboration">Organizations and collaboration</a><a class="toc-level-3" href="#organization-and-invitations">Organization and invitations</a><a class="toc-level-3" href="#workspaces">Workspaces</a><a class="toc-level-3" href="#projects-and-experiments">Projects and experiments</a><a class="toc-level-2" href="#experiment-selection">Experiment selection</a><a class="toc-level-2" href="#problems">Problems</a><a class="toc-level-2" href="#advanced-solver-discovery-and-resource-pinning">Advanced solver discovery and resource pinning</a><a class="toc-level-2" href="#job-submission-and-scheduling">Job submission and scheduling</a><a class="toc-level-2" href="#reading-and-filtering-jobs">Reading and filtering jobs</a><a class="toc-level-2" href="#credit-usage-and-allocations">Credit usage and allocations</a><a class="toc-level-2" href="#server-sent-events-and-waiting">Server-Sent Events and waiting</a><a class="toc-level-2" href="#storage-and-result-extraction">Storage and result extraction</a><a class="toc-level-2" href="#timeouts">Timeouts</a><a class="toc-level-2" href="#failure-and-retry-policy">Failure and retry policy</a><a class="toc-level-2" href="#response-models">Response models</a><a class="toc-level-3" href="#jobs-and-problems">Jobs and problems</a><a class="toc-level-3" href="#compute-resources-and-credit-records">Compute resources and credit records</a><a class="toc-level-3" href="#collaboration-records">Collaboration records</a><a class="toc-level-3" href="#server-sent-events">Server-sent events</a><a class="toc-level-2" href="#error-reference">Error reference</a></div></aside>
 </div>
 <div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>

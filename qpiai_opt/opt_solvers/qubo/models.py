@@ -18,7 +18,13 @@ from pydantic import (
 
 from ..._numeric import is_finite_real
 from ..._validation import _coefficient_mapping
-from ..result_base import TimedSolveResult
+from ..result_base import (
+    TimedSolveResult,
+    _Allocation,
+    _Hardware,
+    _Tier,
+    _validate_result_lifecycle,
+)
 
 
 def _is_index_pair(key):
@@ -71,8 +77,9 @@ class QUBOProblem(BaseModel):
         if not isinstance(model, Model):
             raise TypeError("from_model expects a qpiai_opt.opt_modeller.Model")
         with model._compilation_transaction():
-            qubo, compiled_offset = model.to_qubo_dict(
+            qubo, compiled_offset = model._to_qubo_dict(
                 matrix_format="upper",
+                allow_rounded_offset=True,
                 **compile_options,
             )
             if model.sense == "MAX":
@@ -306,10 +313,10 @@ class JobSubmissionResponse(BaseModel):
     status: Literal["pending", "running", "completed", "failed", "cancelled", "unknown"]
     message: str
     problem_id: Optional[str] = None
-    hardware: Optional[str] = None
-    tier: Optional[str] = None
+    hardware: Optional[_Hardware] = None
+    tier: Optional[_Tier] = None
     hardware_label: Optional[str] = None
-    allocation: Optional[str] = None
+    allocation: Optional[_Allocation] = None
 
     model_config = ConfigDict(extra="forbid")
 
@@ -334,10 +341,10 @@ class JobStatusResponse(BaseModel):
     completed_at: Optional[str] = None
     compute_time_s: Optional[float] = None
     solver_time_s: Optional[float] = None
-    hardware: Optional[str] = None
-    tier: Optional[str] = None
+    hardware: Optional[_Hardware] = None
+    tier: Optional[_Tier] = None
     hardware_label: Optional[str] = None
-    allocation: Optional[str] = None
+    allocation: Optional[_Allocation] = None
     credits_used: Optional[int] = Field(default=None, ge=0)
 
     model_config = ConfigDict(extra="forbid")
@@ -362,8 +369,4 @@ class JobStatusResponse(BaseModel):
 
     @model_validator(mode="after")
     def validate_result_lifecycle(self):
-        if self.status == "completed" and self.result is None:
-            raise ValueError("a completed job must include its result")
-        if self.status != "completed" and self.result is not None:
-            raise ValueError("only a completed job may include a result")
-        return self
+        return _validate_result_lifecycle(self)

@@ -51,7 +51,7 @@ Records can describe domain encodings, source-to-binary weights, sense and offse
 
 A conversion object carries the transformed representation and the information needed to decode a target assignment. Preserve that object until the target result has been interpreted.
 
-Binary and spin representations use binary64. Conversion raises `InvalidQUBOError` when scaling loses a coefficient, coefficient rounding can erase a strict energy preference, or the converted offset loses an entire contribution. Solve in the source representation when conversion cannot preserve these quantities.
+Binary and spin representations use binary64. Standalone QUBO, HUBO, and Ising model exports raise `InvalidQUBOError` if their offset would lose an entire contribution. Model export raises `NumericalStabilityError` when it cannot preserve the ordering of objective values after coefficient rounding. See each conversion method for additional errors. Solve the original model when an export cannot store its offset. An executable problem compiled from the model keeps the source objective for reporting the solution value.
 
 ## HUBO to QUBO
 
@@ -214,7 +214,7 @@ Targets are case-insensitive. Supported `Model` targets are `"IR"`, `"QUBO"`, `"
 
 ## Specialized exact QUBO penalties
 
-The QUBO compiler recognizes three slack-free binary structures:
+The QUBO compiler recognizes these slack-free binary structures:
 
 ```text
 x <= y                 -> x(1-y)

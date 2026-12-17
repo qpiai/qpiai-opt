@@ -4,26 +4,34 @@ from __future__ import annotations
 
 import math
 import re
-from typing import Any, Literal, TypeVar
+from typing import Annotated, Any, Literal, TypeVar
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    field_validator,
+    model_validator,
+)
 
 from .._numeric import is_finite_real
 
 _ResultT = TypeVar("_ResultT", bound=BaseModel)
 _EXECUTION_FIELDS = ("hardware", "tier", "hardware_label", "allocation", "credits_used")
+_Hardware = Literal["cpu", "gpu", "qpu"]
+_Allocation = Literal["shared", "dedicated"]
+_Tier = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^\S+$")]
 
 
 def _platform_execution(job: Any) -> dict[str, Any]:
     """Return the execution metadata a completed platform job record reports."""
 
-    hardware = job.hardware.lower() if job.hardware is not None else None
     return {
-        "hardware": hardware,
-        # The platform marks QPU jobs with the routing tier "QPU"; it is not a solver tier.
-        "tier": None if hardware == "qpu" or job.solver_tier == "QPU" else job.solver_tier,
+        "hardware": job.hardware,
+        "tier": job.tier,
         "hardware_label": job.hardware_label,
-        "allocation": job.execution_mode,
+        "allocation": job.allocation,
         # Credits are settled when the job completes; earlier values are not charges.
         "credits_used": job.credits_used if job.normalized_status.value == "completed" else None,
     }
@@ -35,6 +43,23 @@ def _submission_execution(job: Any) -> dict[str, Any]:
     routing = _platform_execution(job)
     del routing["credits_used"]
     return routing
+
+
+def _validate_result_lifecycle(status):
+    result = status.result
+    if status.status == "completed" and result is None:
+        raise ValueError("a completed job must include its result")
+    if result is None:
+        return status
+    if status.status != "completed":
+        raise ValueError("only a completed job may include a result")
+    if result.execution_mode != "platform" or result.job_id != status.job_id:
+        raise ValueError("the result must belong to the platform job identified by job_id")
+    for name in _EXECUTION_FIELDS:
+        recorded, recovered = getattr(status, name), getattr(result, name)
+        if recorded is not None and recovered is not None and recorded != recovered:
+            raise ValueError(f"the status and result report different {name}")
+    return status
 
 
 class SolveInfo(BaseModel):
@@ -98,11 +123,11 @@ class SolveInfo(BaseModel):
             "platform solver configuration may be omitted."
         ),
     )
-    hardware: str | None = Field(
+    hardware: _Hardware | None = Field(
         default=None,
         description="Hardware category the platform ran the job on (cpu, gpu or qpu), or null.",
     )
-    tier: str | None = Field(
+    tier: _Tier | None = Field(
         default=None,
         description="Classical solver tier the platform ran the job on, or null.",
     )
@@ -110,7 +135,7 @@ class SolveInfo(BaseModel):
         default=None,
         description="Platform description of the hardware, or null.",
     )
-    allocation: str | None = Field(
+    allocation: _Allocation | None = Field(
         default=None,
         description="Platform allocation (shared or dedicated), or null.",
     )
@@ -398,7 +423,7 @@ def _default_solve_info_payload(result: BaseModel) -> dict[str, Any]:
         if outcome == "optimal" and objective is not None and bound is not None:
             from .milp.models import _bound_matches
 
-            if not _bound_matches(objective, bound, problem_class=problem_class):
+            if not _bound_matches(objective, bound, problem_class=problem_class, sense=getattr(result, "sense", None)):
                 # The solver stopped at its relative or absolute gap: the bound is all it proved.
                 outcome = "feasible"
         termination = outcome if outcome != "feasible" else "completed"
@@ -496,11 +521,11 @@ class TimedSolveResult(BaseModel):
         description="Computation including preparation and result processing, in seconds, or null when unavailable.",
     )
     solve_info: SolveInfo | None = None
-    hardware: str | None = Field(
+    hardware: _Hardware | None = Field(
         default=None,
         description="Hardware category the platform ran the job on (cpu, gpu or qpu), or null.",
     )
-    tier: str | None = Field(
+    tier: _Tier | None = Field(
         default=None,
         description="Classical solver tier the platform ran the job on, or null.",
     )
@@ -508,7 +533,7 @@ class TimedSolveResult(BaseModel):
         default=None,
         description="Platform description of the hardware, or null.",
     )
-    allocation: str | None = Field(
+    allocation: _Allocation | None = Field(
         default=None,
         description="Platform allocation (shared or dedicated), or null.",
     )

@@ -6,7 +6,7 @@ from fractions import Fraction
 from functools import reduce
 
 from ..._numeric import finite_fsum, fsum_by_key
-from ..expressions import Expression, _finite_product, quicksum
+from ..expressions import Expression, _finite_product, _float_contributions, quicksum
 from ..utils.exceptions import ConstraintValidationError, EncodingError, InvalidExpressionError
 from ..variables import Binary, Variable, auxiliary_name
 
@@ -88,6 +88,14 @@ def compute_max_value(expression):
     """Return the maximum of a bounded linear expression."""
 
     return expression_bounds(expression)[1]
+
+
+def _exact_linear_parts(expression):
+    terms = expression._grouped_terms()
+    variables = [term.variables[0] for term in terms]
+    values = [sum(map(Fraction, term._coefficient_contributions), Fraction()) for term in terms]
+    constant = sum(map(Fraction, expression._constant_contributions), Fraction())
+    return variables, values, constant
 
 
 def _rational(value):
@@ -229,15 +237,16 @@ class _Inequality(Constraint):
             return self._penalty_cache
 
         difference = self._standard_difference()
-        coefficients, _ = linear_coefficients(difference)
-        non_binary = [variable.name for variable in coefficients if variable.var_type != "BINARY"]
+        variables, coefficients, constant = _exact_linear_parts(difference)
+        non_binary = [variable.name for variable in variables if variable.var_type != "BINARY"]
         if non_binary:
             raise EncodingError(
                 "Inequality penalties require binary-expanded variables; "
                 f"unexpanded variables: {', '.join(sorted(non_binary))}"
             )
 
-        minimum, maximum = expression_bounds(difference)
+        minimum = constant + sum(min(0, value) for value in coefficients)
+        maximum = constant + sum(max(0, value) for value in coefficients)
         if maximum <= 0.0:
             self._penalty_cache = Expression()
             return self._penalty_cache
@@ -249,8 +258,10 @@ class _Inequality(Constraint):
 
         step = getattr(self, "_lattice_step", None)
         if step is None:
-            step = expression_lattice_step(difference)
-        maximum_steps = int(math.ceil(-minimum / step))
+            denominator = max(value.denominator for value in (*coefficients, constant))
+            divisor = math.gcd(*(int(value * denominator) for value in (*coefficients, constant)))
+            step = Fraction(divisor, denominator)
+        maximum_steps = math.ceil(-minimum / Fraction(step))
         weights = bounded_binary_weights(maximum_steps)
         token = getattr(self, "_aux_name_token", None)
         stem = (
@@ -266,9 +277,8 @@ class _Inequality(Constraint):
         auxiliaries = [Binary(f"{stem}_{index}") for index in range(len(weights))]
         for auxiliary in auxiliaries:
             auxiliary._is_auxiliary = True
-        slack = quicksum(
-            step * weight * auxiliary for weight, auxiliary in zip(weights, auxiliaries)
-        )
+        slack = quicksum(part * auxiliary for weight, auxiliary in zip(weights, auxiliaries)
+                         for part in _float_contributions(Fraction(step) * weight, "Slack coefficient"))
         self._penalty_cache = (difference + slack) ** 2
         return self._penalty_cache
 

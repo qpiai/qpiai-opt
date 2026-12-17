@@ -236,12 +236,12 @@
 <tr>
 <td><code>max_distance</code></td>
 <td>unlimited</td>
-<td>Longest route.</td>
+<td>Maximum total distance travelled, including the return to the depot.</td>
 </tr>
 <tr>
 <td><code>max_duration</code></td>
 <td>unlimited</td>
-<td>Longest time between departure and return.</td>
+<td>Maximum time from departure to return, including driving, service, and required waiting.</td>
 </tr>
 </tbody>
 </table>
@@ -289,7 +289,7 @@
 <h4 id="method-evaluate">Method: <code>evaluate</code></h4>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">evaluate(routes, result=None)
 </code></pre></div>
-<p><code>routes</code> holds one list of order locations per vehicle, in the order of <code>fleet</code> with each type repeated <code>count</code> times. Trailing vehicles may be omitted.</p>
+<p><code>routes</code> holds one list of order locations per vehicle, in the order of <code>fleet</code> with each type repeated <code>count</code> times. Trailing vehicles may be omitted. The method returns a <code>FleetSolution</code> with the route cost and any violations. Both route limits include equality and use the supplied distance and time values. Pass a solver result as <code>result</code> to attach it to the returned solution.</p>
 <h3 id="class-supplychainnetworkdesign">Class: <code>SupplyChainNetworkDesign</code></h3>
 <div class="code-shell"><div class="code-toolbar"><span>text</span><button class="copy-code" type="button">Copy</button></div><pre class="highlight"><code class="language-text">SupplyChainNetworkDesign(
     lanes,
@@ -2716,11 +2716,12 @@
     one_to_one=True,
 )
 </code></pre></div>
-<p>Select the largest set of mutually consistent point matches between two point sets, and fit the rigid transform that aligns them. Two matches <span class="arithmatex">\((p_a,q_a)\)</span> and <span class="arithmatex">\((p_b,q_b)\)</span> are consistent if</p>
+<p>Select the highest-weight set of pairwise-consistent point matches and fit a proper rotation and translation. Two matches <span class="arithmatex">\((p_a,q_a)\)</span> and <span class="arithmatex">\((p_b,q_b)\)</span> are consistent if</p>
 <div class="arithmatex">\[
 \bigl|\,\lVert q_a-q_b\rVert-\sigma\lVert p_a-p_b\rVert\,\bigr|\le 2\beta(1+\sigma)
 \]</div>
 <p>where <span class="arithmatex">\(\sigma\)</span> is <code>scale</code> and <span class="arithmatex">\(\beta\)</span> is <code>noise_bound</code>.</p>
+<p>Pairwise distances alone also allow reflections. The template checks exact congruence and orientation when <code>noise_bound=0</code>. With positive noise, it checks every fitted match against the pointwise bound <span class="arithmatex">\(\beta(1+\sigma)\)</span>. A failed check is reported in <code>violations</code>, or raises <code>NumericalStabilityError</code> if a native MILP reported a proven optimum. The optimality guarantee applies to pairwise selection.</p>
 <table>
 <thead>
 <tr>
@@ -3283,7 +3284,7 @@ P_j=1-\prod_{i\in A}(1-p_{ij})
 
 <span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">patterns</span><span class="p">)</span>  <span class="c1"># ['P3', 'P4']</span>
 <span class="nb">print</span><span class="p">(</span><span class="n">solution</span><span class="o">.</span><span class="n">objective</span><span class="p">)</span>  <span class="c1"># 10.0</span>
-</code></pre></div></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="api-templates.html"><span>Previous</span><strong>Combinatorial template API reference</strong></a><a class="pager-card next" href="api-solvers.html"><span>Next</span><strong>Common solver API reference</strong></a></div></footer></main>
+</code></pre></div></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.1</p><div class="pager"><a class="pager-card previous" href="api-templates.html"><span>Previous</span><strong>Combinatorial template API reference</strong></a><a class="pager-card next" href="api-solvers.html"><span>Next</span><strong>Common solver API reference</strong></a></div></footer></main>
 <aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#evaluating-an-existing-plan">Evaluating an existing plan</a><a class="toc-level-2" href="#logistics-and-supply-chain">Logistics and supply chain</a><a class="toc-level-3" href="#class-cargoacceptanceoptimization">Class: CargoAcceptanceOptimization</a><a class="toc-level-3" href="#class-fleetdistributionoptimization">Class: FleetDistributionOptimization</a><a class="toc-level-3" href="#class-supplychainnetworkdesign">Class: SupplyChainNetworkDesign</a><a class="toc-level-2" href="#manufacturing-and-production">Manufacturing and production</a><a class="toc-level-3" href="#class-cuttingstockoptimization">Class: CuttingStockOptimization</a><a class="toc-level-3" href="#class-facilitylayoutoptimization">Class: FacilityLayoutOptimization</a><a class="toc-level-3" href="#class-machiningtoolpathoptimization">Class: MachiningToolPathOptimization</a><a class="toc-level-3" href="#class-manufacturingoperationsequencing">Class: ManufacturingOperationSequencing</a><a class="toc-level-3" href="#class-materialblendingoptimization">Class: MaterialBlendingOptimization</a><a class="toc-level-3" href="#class-productionlotsizing">Class: ProductionLotSizing</a><a class="toc-level-2" href="#energy">Energy</a><a class="toc-level-3" href="#class-unitcommitmentoptimization">Class: UnitCommitmentOptimization</a><a class="toc-level-2" href="#electronic-design-automation">Electronic design automation</a><a class="toc-level-3" href="#class-interconnecttopologyoptimization">Class: InterconnectTopologyOptimization</a><a class="toc-level-3" href="#class-lithographymaskdecomposition">Class: LithographyMaskDecomposition</a><a class="toc-level-3" href="#class-netlistpartitioning">Class: NetlistPartitioning</a><a class="toc-level-2" href="#computing-and-software">Computing and software</a><a class="toc-level-3" href="#class-capacitatedresourceassignment">Class: CapacitatedResourceAssignment</a><a class="toc-level-3" href="#class-computeworkloadconsolidation">Class: ComputeWorkloadConsolidation</a><a class="toc-level-3" href="#class-dependencyconfigurationoptimization">Class: DependencyConfigurationOptimization</a><a class="toc-level-3" href="#class-registerallocation">Class: RegisterAllocation</a><a class="toc-level-2" href="#communications-and-networks">Communications and networks</a><a class="toc-level-3" href="#class-errorcorrectiondecoding">Class: ErrorCorrectionDecoding</a><a class="toc-level-3" href="#class-mimodetection">Class: MIMODetection</a><a class="toc-level-3" href="#class-networkmonitorplacement">Class: NetworkMonitorPlacement</a><a class="toc-level-3" href="#class-wirelessspatialreuse">Class: WirelessSpatialReuse</a><a class="toc-level-2" href="#sensing-and-tracking">Sensing and tracking</a><a class="toc-level-3" href="#class-geometriccorrespondenceselection">Class: GeometricCorrespondenceSelection</a><a class="toc-level-3" href="#class-measurementassociation">Class: MeasurementAssociation</a><a class="toc-level-3" href="#class-sensorcoverageoptimization">Class: SensorCoverageOptimization</a><a class="toc-level-2" href="#materials-and-life-sciences">Materials and life sciences</a><a class="toc-level-3" href="#class-materialsconfigurationoptimization">Class: MaterialsConfigurationOptimization</a><a class="toc-level-3" href="#class-proteindesignoptimization">Class: ProteinDesignOptimization</a><a class="toc-level-2" href="#selection-of-configurations">Selection of configurations</a><a class="toc-level-3" href="#class-disjointconfigurationselection">Class: DisjointConfigurationSelection</a><a class="toc-level-3" href="#class-patternselectionoptimization">Class: PatternSelectionOptimization</a></div></aside>
 </div>
 <div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>

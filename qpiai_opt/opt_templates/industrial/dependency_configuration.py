@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 
+from ..._numeric import finite_fsum
 from ...opt_modeller import Binary, Model, quicksum
+from ...opt_modeller.expressions import _float_contributions
 from .._base import Solution, Template, finite_real, polynomial, strictly_above
 
 CRITERIA = ("removed", "changed", "new", "outdated")
@@ -100,7 +102,10 @@ class DependencyConfigurationOptimization(Template):
             if len(entry) != 2:
                 raise ValueError(f"Conflict {entry!r} must be a pair of specs")
             a, b = (self._spec(s, strict=False) for s in entry)
-            self.conflicts |= {(min(i, j), max(i, j)) for i in a for j in b if i != j and self._package(i) != self._package(j)}
+            self.conflicts.update(
+                (min(i, j), max(i, j)) for i in a for j in b
+                if i == j or self._package(i) != self._package(j)
+            )
         self.conflicts = sorted(self.conflicts)
         self.install = []
         for spec in install or []:
@@ -134,41 +139,58 @@ class DependencyConfigurationOptimization(Template):
     def _package(self, i):
         return self.position[self.keys[i][0]]
 
-    def _linear_costs(self):
-        """Return ``(per-version cost, constant)``: the weighted criteria as linear terms."""
+    def _version_costs(self):
+        """Keep each charge separate until all contributions can be combined."""
 
-        c = self.cost.copy()
-        constant = 0.0
         w = self.criteria
         for p, members in enumerate(self.members):
-            for i in members[:-1]:
-                c[i] += w["outdated"]  # every version but the latest
-            if p in self.current:
-                # removed = 1 - sum(x); changed = selected at another version.
-                constant += w["removed"]
-                for i in members:
-                    c[i] += -w["removed"] + (w["changed"] if i != self.current[p] else 0.0)
-            else:
-                c[members] += w["new"]
-        return c, constant
+            current = self.current.get(p)
+            for i in members:
+                yield i, (float(self.cost[i]), w["outdated"] if i != members[-1] else 0.0,
+                          w["new"] if current is None else w["changed"] if i != current else 0.0)
 
     def _build(self, formulation, penalty):
         x = [Binary(f"x[{i}]") for i in range(len(self.keys))]
         model = Model("dependency_configuration")
-        cost, constant = self._linear_costs()
+        mandatory = {self._package(chosen[0]) for chosen in self.install}
+        removed = {p: Binary(f"removed[{p}]") for p in self.current
+                   if p not in mandatory and self.criteria["removed"]}
+        version_costs = list(self._version_costs())
+        shifts = {}
+        if formulation == "MILP" and mandatory:
+            # Every mandatory package contributes exactly one version cost.
+            # Move any common baseline to the offset before rounding the columns.
+            for i, charges in version_costs:
+                p = self._package(i)
+                if p in mandatory:
+                    value = sum(map(Fraction, charges))
+                    shifts[p] = min(value, shifts.get(p, value))
+            shifted = []
+            for i, charges in version_costs:
+                baseline = shifts.get(self._package(i), 0)
+                if baseline:
+                    charges = _float_contributions(sum(map(Fraction, charges)) - baseline, "Version cost")
+                shifted.append((i, charges))
+            version_costs = shifted
+        terms = [(charge, (x[i],)) for i, charges in version_costs for charge in charges if charge]
+        terms.extend((self.criteria["removed"], (bit,)) for bit in removed.values())
+        terms.extend((value, ()) for value in _float_contributions(sum(shifts.values()), "Version cost offset") if value)
+        cost = polynomial(terms)
         if formulation == "MILP":
             for p, members in enumerate(self.members):
-                if len(members) > 1:
+                if p in removed:
+                    model.add_constraint(removed[p] + quicksum(x[i] for i in members) == 1, label=f"one_version[{p}]")
+                elif len(members) > 1:
                     model.add_constraint(quicksum(x[i] for i in members) <= 1, label=f"one_version[{p}]")
             for j, (i, sets) in enumerate(self.depends):
                 model.add_constraint(x[i] <= quicksum(x[k] for s in sets for k in s), label=f"depends[{j}]")
             for a, b in self.conflicts:
-                model.add_constraint(x[a] + x[b] <= 1)
+                model.add_constraint(x[a] == 0 if a == b else x[a] + x[b] <= 1)
             for j, chosen in enumerate(self.install):
                 model.add_constraint(quicksum(x[i] for i in chosen) >= 1, label=f"install[{j}]")
             for i in self.forbidden:
                 model.add_constraint(x[i] == 0, label=f"remove[{i}]")
-            model.minimize(quicksum(float(c) * x[i] for i, c in enumerate(cost) if c) + constant)
+            model.minimize(cost)
             return model
 
         # s[S] = 1 exactly when a version in S is selected (S within one package), so every
@@ -180,29 +202,44 @@ class DependencyConfigurationOptimization(Template):
         def any_of(s):
             return aux[tuple(s)] if len(s) > 1 else x[s[0]]
 
-        terms = [(float(c), (x[i],)) for i, c in enumerate(cost) if c]
         if penalty is None:
-            # A configuration (one version per package at most) costs no more than each
-            # package's dearest version; no state scores below the negative coefficients;
-            # a broken rule costs the weight.
-            upper = constant + math.fsum(float(cost[m].max(initial=0.0)) for m in self.members)
-            lower = constant + math.fsum(np.minimum(cost, 0.0))
-            penalty = strictly_above(upper, lower)
-        # Rules as weight * prod(positive factors) * prod(1 - negated factors).
-        rules = [(penalty, (x[a], x[b]), []) for m in self.members for n, a in enumerate(m) for b in m[n + 1:]]
-        rules += [(penalty, (x[i],), [any_of(s) for s in alternatives]) for i, alternatives in self.depends]
-        rules += [(penalty, (x[a], x[b]), []) for a, b in self.conflicts]
-        rules += [(penalty, (), [any_of(chosen)]) for chosen in self.install]
-        rules += [(penalty, (x[i],), []) for i in self.forbidden]
-        for weight, positive, negated in rules:
-            expansion = [((), 1.0)]
-            for v in negated:
-                expansion = [e for m, c in expansion for e in ((m, c), (m + (v,), -c))]
-            terms += [(weight * c, (*positive, *m)) for m, c in expansion]
-        energy = polynomial(terms, constant)
+            package_max = [0.0] * len(self.members)
+            for i, charges in self._version_costs():
+                p = self._package(i)
+                package_max[p] = max(package_max[p], finite_fsum(charges))
+            for p in removed:
+                package_max[p] = max(package_max[p], self.criteria["removed"])
+            penalty = strictly_above(finite_fsum(package_max))
+        rules = [(penalty, (x[a], x[b])) for p, m in enumerate(self.members) if p not in removed
+                 for n, a in enumerate(m) for b in m[n + 1:]]
+        rules += [(penalty, (x[a],) if a == b else (x[a], x[b])) for a, b in self.conflicts]
+        rules += [(penalty, (x[i],)) for i in self.forbidden]
+        penalties = [polynomial(rules)]
+        penalties.extend(penalty * (bit + quicksum(x[i] for i in self.members[p]) - 1) ** 2
+                         for p, bit in removed.items())
+        unsatisfied = {}
+        for i, alternatives in self.depends:
+            providers = tuple(sorted(tuple(s) for s in alternatives))
+            if any(i in s for s in providers):
+                continue
+            if providers not in unsatisfied:
+                # Each link enforces z = a*b with a nonnegative quadratic penalty.
+                absent = 1
+                for step, provider in enumerate(providers):
+                    missing = 1 - any_of(provider)
+                    if step == 0:
+                        absent = missing
+                    else:
+                        z = Binary(f"missing[{len(unsatisfied)},{step}]")
+                        penalties.append(penalty * (absent * missing - 2 * z * (absent + missing) + 3 * z))
+                        absent = z
+                unsatisfied[providers] = absent
+            penalties.append(penalty * x[i] * unsatisfied[providers])
+        for chosen in self.install:
+            penalties.append(penalty * (1 - any_of(chosen)))
         for s, v in aux.items():
-            energy = energy + penalty * (v - quicksum(x[i] for i in s)) ** 2
-        model.minimize(energy)
+            penalties.append(penalty * (v - quicksum(x[i] for i in s)) ** 2)
+        model.minimize(quicksum([cost, *penalties]))
         return model
 
     def _decode(self, values, result):
@@ -222,12 +259,13 @@ class DependencyConfigurationOptimization(Template):
         violations += [f"{self.keys[a]!r} conflicts with {self.keys[b]!r}" for a, b in self.conflicts if a in chosen and b in chosen]
         violations += [f"No requested version of {self.keys[s[0]][0]!r} is selected" for s in self.install if not chosen & set(s)]
         violations += [f"{self.keys[i]!r} must not be selected" for i in self.forbidden if i in chosen]
-        cost, constant = self._linear_costs()
-        objective = constant + math.fsum(cost[sorted(chosen)])
         by_package = {self._package(i): i for i in chosen}
         removed = [self.packages[p] for p in self.current if p not in by_package]
         changed = [self.packages[p] for p, i in self.current.items() if p in by_package and by_package[p] != i]
         new = [self.packages[p] for p in by_package if p not in self.current]
+        charges = [charge for i, items in self._version_costs() if i in chosen for charge in items]
+        charges.extend(self.criteria["removed"] for _ in removed)
+        objective = finite_fsum(charges)
         return DependencySolution(objective, tuple(violations), result, dict(configuration), removed, changed, new)
 
 

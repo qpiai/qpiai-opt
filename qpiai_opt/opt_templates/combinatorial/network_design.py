@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from fractions import Fraction
 
 import numpy as np
 from scipy.sparse import csr_matrix
@@ -464,6 +465,43 @@ class NetworkDesign(Template):
         for i, (edge, _, _) in enumerate(arcs):
             on_edges[edge].append(i)
         total_demand = math.fsum(d for u, v, d in self.demands if u != v)
+        signed = bool(np.any(self.costs < 0))
+        unbounded_capacity = ~np.isfinite(self.capacities)
+        unbounded_cycle = set()
+        flow_limit = total_demand
+        if signed and total_demand and unbounded_capacity.any():
+            negative = np.flatnonzero(unbounded_capacity & (self.costs < 0))
+            if len(negative) and not self.directed:
+                unbounded_cycle.add(int(negative[0]))
+            elif len(negative):
+                unlimited = [(e, u, v, Fraction(float(self.costs[e]))) for e, u, v in arcs if unbounded_capacity[e]]
+                distance = [Fraction()] * n
+                predecessor = {}
+                for _ in range(n):
+                    changed = None
+                    for e, u, v, weight in unlimited:
+                        candidate = distance[u] + weight
+                        if candidate < distance[v]:
+                            distance[v] = candidate
+                            predecessor[v] = (u, e)
+                            changed = v
+                    if changed is None:
+                        break
+                else:
+                    node = changed
+                    for _ in range(n):
+                        node, _ = predecessor[node]
+                    start = node
+                    while True:
+                        node, edge = predecessor[node]
+                        unbounded_cycle.add(edge)
+                        if node == start:
+                            break
+            if unbounded_cycle:
+                # Building every edge preserves feasibility and exposes the
+                # unlimited negative cycle in a continuous flow problem.
+                build = [Continuous(f"y[{edge}]", 1.0, 1.0) for edge in range(len(build))]
+            flow_limit = math.fsum([total_demand, *self.capacities[~unbounded_capacity]])
         unit = self.demand_unit
         cost = [float(f) * y for f, y in zip(self.fixed, build) if f]
         load = [[] for _ in build]
@@ -472,9 +510,15 @@ class NetworkDesign(Template):
             if source == sink:
                 amount = 0.0  # a node reaches itself without flow
             flow_unit = unit if capacitated else 1.0
-            flow = [Continuous(f"f[{prefix},{i}]", 0.0,
-                               float(min(amount, self.capacities[edge]) if capacitated else amount) / flow_unit)
-                    for i, (edge, _, _) in enumerate(arcs)]
+            if capacitated and signed and amount:
+                flow = [Continuous(f"f[{prefix},{i}]", 0.0,
+                                   float(self.capacities[edge] if not unbounded_capacity[edge] or edge in unbounded_cycle
+                                         else flow_limit) / flow_unit)
+                        for i, (edge, _, _) in enumerate(arcs)]
+            else:
+                flow = [Continuous(f"f[{prefix},{i}]", 0.0,
+                                   float(min(amount, self.capacities[edge]) if capacitated else amount) / flow_unit)
+                        for i, (edge, _, _) in enumerate(arcs)]
             amount /= flow_unit
             per_edge_bound /= flow_unit
             if not math.isfinite(amount) or not math.isfinite(per_edge_bound):
@@ -484,14 +528,15 @@ class NetworkDesign(Template):
                 out = quicksum(flow[a] for a in outgoing)
                 into = quicksum(flow[a] for a in incoming)
                 model.add_constraint(scale * (out - into) == scale * (amount if node == source else -amount if node == sink else 0.0))
-            edge_scale = _balance_scale(per_edge_bound)
-            for e, indices in enumerate(on_edges):
-                on_edge = quicksum(flow[i] for i in indices)
-                model.add_constraint(edge_scale * on_edge <= (edge_scale * per_edge_bound) * build[e])
+            if not (capacitated and signed):
+                edge_scale = _balance_scale(per_edge_bound)
+                for e, indices in enumerate(on_edges):
+                    on_edge = quicksum(flow[i] for i in indices)
+                    model.add_constraint(edge_scale * on_edge <= (edge_scale * per_edge_bound) * build[e])
             return flow
 
         for k, (s, t, d) in enumerate(self.demands):
-            # Strong linking: one demand never uses more than its amount on a built edge.
+            # With nonnegative costs there is an optimum without circulation.
             flow = route(f"d{k}", s, t, d, d, capacitated=True)
             for f, (e, _, _) in zip(flow, arcs):
                 load[e].append(f)
@@ -504,8 +549,10 @@ class NetworkDesign(Template):
             # k units with at most one per built edge exist iff k edge-disjoint paths do.
             route(f"c{q}", u, v, k, 1.0)
         for e, capacity in enumerate(self.capacities):
-            if load[e] and capacity < total_demand:
-                normalized = float(capacity) / unit
+            if load[e] and e not in unbounded_cycle and (signed or capacity < total_demand):
+                normalized = float(capacity if math.isfinite(capacity) else flow_limit) / unit
+                if not math.isfinite(normalized):
+                    raise NumericalStabilityError("Edge capacities cannot share the required flow unit")
                 scale = _balance_scale(normalized)
                 model.add_constraint(scale * quicksum(load[e]) <= (scale * normalized) * build[e], label=f"capacity[{e}]")
         model.minimize(quicksum(cost))

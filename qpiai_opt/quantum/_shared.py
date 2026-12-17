@@ -17,11 +17,11 @@ from typing import Any
 import numpy as np
 from scipy.optimize import minimize
 
-from .._numeric import finite_fsum, fsum_by_key, is_finite_real
-from ..opt_modeller.converters import _IsingData, _qubo_to_ising_data
+from .._numeric import finite_fsum, finite_sum_products, fsum_by_key, is_finite_real
+from ..opt_modeller.converters import _conversion_offset, _IsingData, _qubo_to_ising_data
 from ..opt_modeller.expressions import _MAX_MULTIPLICATION_WORK
 from ..opt_modeller.model import Model
-from ..opt_modeller.utils.exceptions import ModelCompilationError
+from ..opt_modeller.utils.exceptions import InvalidQUBOError, ModelCompilationError
 from ..opt_solvers.exceptions import APIError, AuthenticationError, _add_exception_note
 from ..opt_solvers.hubo.models import HUBOProblem
 from ..opt_solvers.ising import IsingProblem
@@ -101,6 +101,7 @@ def _terms(hamiltonian: Any) -> list[tuple[list[tuple[int, str]], float]]:
     if not isinstance(raw_terms, (list, tuple)):
         raise ValueError("Hamiltonian terms must be a sequence")
     contributions = []
+    offsets = []
     for position, raw_term in enumerate(raw_terms):
         if not isinstance(raw_term, (list, tuple)) or len(raw_term) != 2:
             raise ValueError(f"Hamiltonian term {position} must be (operators, coefficient)")
@@ -127,11 +128,18 @@ def _terms(hamiltonian: Any) -> list[tuple[list[tuple[int, str]], float]]:
                 raise ValueError(f"unsupported Pauli operator {pauli!r}")
             if pauli.upper() != "I":
                 operators.append((qubit, pauli.upper()))
-        contributions.append((tuple(sorted(operators)), float(coefficient)))
+        if operators:
+            contributions.append((tuple(sorted(operators)), float(coefficient)))
+        else:
+            offsets.append(float(coefficient))
     try:
         aggregated = fsum_by_key(contributions)
+        if offsets:
+            aggregated[()] = _conversion_offset(offsets, "Qubit Hamiltonian")
     except OverflowError as exc:
         raise ValueError("Hamiltonian coefficient aggregation overflowed") from exc
+    except InvalidQUBOError as exc:
+        raise ValueError(str(exc)) from exc
     return [
         (list(operators), coefficient)
         for operators, coefficient in sorted(
@@ -941,7 +949,7 @@ class _QPURun:
 
         credits = [job.credits_used for job in self.jobs]
         labels = {job.hardware_label for job in self.jobs}
-        allocations = {job.execution_mode for job in self.jobs}
+        allocations = {job.allocation for job in self.jobs}
         hardware = {job.hardware.lower() if job.hardware else None for job in self.jobs}
         return {
             "problem_id": self.problem_id,
@@ -1261,7 +1269,7 @@ def _statevector_expectation(
     contributions = []
     for operators, coefficient in terms:
         if all(pauli == "I" for _, pauli in operators):
-            contributions.append(coefficient)
+            contributions.append((coefficient, 1.0))
             continue
         evolved = state.copy()
         for qubit, pauli in operators:
@@ -1278,8 +1286,8 @@ def _statevector_expectation(
                 tensor[:, 1, :] *= -1
             evolved = tensor.reshape(-1)
         expectation = float(np.vdot(state, evolved).real) / norm
-        contributions.append(coefficient * min(1.0, max(-1.0, expectation)))
-    return finite_fsum(contributions) if contributions else 0.0
+        contributions.append((coefficient, min(1.0, max(-1.0, expectation))))
+    return finite_sum_products(contributions)
 
 
 def _group_pauli_terms(
@@ -1379,11 +1387,11 @@ def _measure_pauli_terms(
             qpu_metadata.append(metadata)
     values = []
     for plan in plans:
-        contributions = [
-            coefficient if index is None else coefficient * measurements[index][mask]
+        contributions = (
+            (coefficient, 1.0 if index is None else measurements[index][mask])
             for index, mask, coefficient in plan
-        ]
-        values.append(finite_fsum(contributions) if contributions else 0.0)
+        )
+        values.append(finite_sum_products(contributions))
     return values, job_ids, qpu_metadata
 
 

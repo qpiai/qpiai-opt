@@ -6,21 +6,23 @@ from __future__ import annotations
 import math
 import numbers
 from bisect import bisect_right
+from collections.abc import Mapping
 from dataclasses import dataclass
 from fractions import Fraction
 from itertools import accumulate
 
 import numpy as np
 
-from ...opt_modeller import Binary, Continuous, Model, quicksum
+from ...opt_modeller import Binary, Continuous, Model, dot, quicksum
+from ...opt_modeller.model import _binary_count_bound, _compact_decimal_binary_bound
 from .._base import (
     Solution,
     Template,
+    _add_binary_limit_carries,
     binary_budget_penalty,
     binary_energy,
     budget_exceeded,
     dyadic_penalty,
-    exceeds,
     finite_real,
     float_array,
     integer_array,
@@ -29,9 +31,6 @@ from .._base import (
     squared_penalty,
 )
 
-# Relative allowance for rounding in sums of the input data: it never hides a whole
-# unit of data below 1e12, where a larger allowance would let real excesses pass.
-_TOLERANCE = 1e-12
 _ORDER_FIELDS = ("quantity", "time_window", "service_time", "vehicle_types", "unserved_cost")
 _TYPE_FIELDS = ("count", "capacity", "fixed_cost", "cost_per_distance", "cost_per_time", "depot", "shift",
                 "max_distance", "max_duration")
@@ -71,9 +70,9 @@ class FleetDistributionOptimization(Template):
 
     def __init__(self, distances, orders, fleet, *, travel_times=None, unserved_cost=None):
         matrix = float_array(distances, "distances")
-        n = len(matrix)
-        if matrix.ndim != 2 or matrix.shape != (n, n) or np.isnan(matrix).any() or (matrix < 0).any():
+        if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or np.isnan(matrix).any() or (matrix < 0).any():
             raise ValueError("distances must be a square matrix of non-negative numbers or inf")
+        n = matrix.shape[0]
         self.allowed = np.isfinite(matrix) & ~np.eye(n, dtype=bool)
         self.distances = np.where(self.allowed, matrix, 0.0)
         times = matrix if travel_times is None else float_array(travel_times, "travel_times")
@@ -83,6 +82,9 @@ class FleetDistributionOptimization(Template):
         self.travel = np.where(self.allowed, times, 0.0)
         if not hasattr(orders, "items") or not hasattr(fleet, "items") or not fleet:
             raise ValueError("orders must map locations to orders and fleet vehicle types to their data")
+        for vehicle_type, data in fleet.items():
+            if not isinstance(data, Mapping):
+                raise TypeError(f"fleet[{vehicle_type!r}] must be a mapping of vehicle fields")
 
         # Orders.
         self.customers = [_location(v, n, "order location") for v in orders]
@@ -178,8 +180,8 @@ class FleetDistributionOptimization(Template):
         if stranded:
             raise ValueError(f"No vehicle type can access or carry order {stranded[0]}, and it cannot go unserved")
         # Earliest times alone never bind: schedules matter with deadlines, limits or time costs.
-        self.timed = bool(np.isfinite(self.windows[self.customers, 1]).any() or np.isfinite(self.end).any()
-                          or np.isfinite(self.max_duration).any() or (self.time_rate > 0).any())
+        self._has_deadlines = bool(np.isfinite(self.windows[self.customers, 1]).any() or np.isfinite(self.end).any())
+        self.timed = bool(self._has_deadlines or np.isfinite(self.max_duration).any() or (self.time_rate > 0).any())
 
     # Evaluation -----------------------------------------------------------------------------
 
@@ -198,9 +200,13 @@ class FleetDistributionOptimization(Template):
             load = math.fsum(quantities)
             if budget_exceeded(quantities, float(capacity), load):
                 violations.append(f"{name} carries {load:.17g} {self.dimensions[d] or 'units'}, above its capacity {capacity:.17g}")
-        length = math.fsum(self.distances[a, b] for a, b in zip(path, path[1:]))
-        if exceeds(length, self.max_distance[k], _TOLERANCE):
-            violations.append(f"{name} drives {length:g}, beyond its limit {self.max_distance[k]:g}")
+        legs = [self.distances[a, b] for a, b in zip(path, path[1:])]
+        length = math.fsum(legs)
+        distance_limit = float(self.max_distance[k])
+        if length >= distance_limit:
+            excess = math.fsum([*legs, -distance_limit])
+            if excess > 0:
+                violations.append(f"{name} exceeds its distance limit of {distance_limit:.17g} by {excess:.17g}")
         cost = self.fixed[k] + self.rate[k] * length
         if self.timed:
             # Earliest schedule from the shift start; the departure then moves as late as the
@@ -227,10 +233,12 @@ class FleetDistributionOptimization(Template):
             if time > shift_end:
                 violations.append(f"{name} returns at {float(time + origin):g}, after its shift")
             slack = min(slack, waited + shift_end - time)
-            duration = float(time - min(max(slack, 0), waited))
-            if exceeds(duration, self.max_duration[k], _TOLERANCE):
-                violations.append(f"{name} needs {duration:g} time, beyond its limit {self.max_duration[k]:g}")
-            cost += self.time_rate[k] * duration
+            duration = time - min(max(slack, 0), waited)
+            duration_limit = float(self.max_duration[k])
+            if duration > duration_limit:
+                excess = float(duration - Fraction(duration_limit))
+                violations.append(f"{name} exceeds its duration limit of {duration_limit:.17g} by {excess:.17g}")
+            cost += self.time_rate[k] * float(duration)
         return cost, violations
 
     def evaluate(self, routes, result=None):
@@ -335,31 +343,34 @@ class FleetDistributionOptimization(Template):
             for (i, j), ys in between.items():
                 q = float(self.quantity[j, d])
                 model.add_constraint(load[j] >= load[i] + q - (top + q) * (1 - quicksum(ys)))
-        if np.isfinite(self.max_distance).any():
-            self._distance_limits(model, arcs, between)
+        if np.isfinite(self.max_distance).any() or np.isfinite(self.max_duration).any():
+            self._route_limits(model, arcs)
         cost = [float(self.rate[k] * self.distances[i, j]) * y for (i, j, k), y in arcs.items() if self.rate[k] * self.distances[i, j]]
         cost += [float(self.fixed[k]) * used[k] for k in range(K) if self.fixed[k] and not isinstance(used[k], int)]
         cost += [float(self.penalty[v]) * d for v, d in dropped.items() if self.penalty[v]]
-        if self.timed:
+        if self._has_deadlines:
             cost += self._time_constraints(model, arcs, between)
+        elif self.time_rate.any():
+            cost.extend(
+                float(self.time_rate[k]) * (float(self.travel[i, j]) * y + float(self.service[i]) * y)
+                for (i, j, k), y in arcs.items() if self.time_rate[k]
+            )
         model.minimize(quicksum(cost))
         return model
 
-    def _distance_limits(self, model, arcs, between):
-        customers = self.customers
-        longest = self.distances.max(axis=1)
-        top = float(longest[customers].sum() + longest.max())
-        driven = {v: Continuous(f"c[{v}]", 0.0, top) for v in customers}
+    def _route_limits(self, model, arcs):
+        distances, durations = {}, {}
         for (i, j, k), y in arcs.items():
-            depot = int(self.depot[k])
-            if i == depot:
-                model.add_constraint(driven[j] >= float(self.distances[i, j]) * y)
-            elif j == depot and np.isfinite(self.max_distance[k]):
-                model.add_constraint(driven[i] + float(self.distances[i, j]) <=
-                                     float(self.max_distance[k]) + (top + float(self.distances[i, j])) * (1 - y))
-        for (i, j), ys in between.items():
-            step = float(self.distances[i, j])
-            model.add_constraint(driven[j] >= driven[i] + step - (top + step) * (1 - quicksum(ys)))
+            if np.isfinite(self.max_distance[k]):
+                distances.setdefault(k, []).append((y, Fraction(float(self.distances[i, j]))))
+            if np.isfinite(self.max_duration[k]):
+                # Driving and service must fit even when the route needs no waiting.
+                duration = Fraction(float(self.travel[i, j])) + Fraction(float(self.service[i]))
+                durations.setdefault(k, []).append((y, duration))
+        for k, terms in distances.items():
+            _add_route_limit(model, terms, Fraction(float(self.max_distance[k])), f"distance[{k}]")
+        for k, terms in durations.items():
+            _add_route_limit(model, terms, Fraction(float(self.max_duration[k])), f"drive_and_service[{k}]")
 
     def _time_constraints(self, model, arcs, between):
         """Service starts within windows; departures and returns within shifts and driver limits."""
@@ -385,16 +396,37 @@ class FleetDistributionOptimization(Template):
             if i == depot:
                 model.add_constraint(start[j] >= depart[k] + float(self.travel[i, j]) - big * (1 - y))
             elif j == depot:
-                model.add_constraint(back[k] >= start[i] + float(self.service[i] + self.travel[i, j]) - big * (1 - y))
+                model.add_constraint(back[k] >= start[i] + float(self.service[i])
+                                     + float(self.travel[i, j]) - big * (1 - y))
         for (i, j), ys in between.items():
-            model.add_constraint(start[j] >= start[i] + float(self.service[i] + self.travel[i, j]) - big * (1 - quicksum(ys)))
+            model.add_constraint(start[j] >= start[i] + float(self.service[i])
+                                 + float(self.travel[i, j]) - big * (1 - quicksum(ys)))
+        grid = self._time_grid(origin) if np.isfinite(self.max_duration).any() else None
         for k in range(K):
             model.add_constraint(back[k] >= depart[k])
             if np.isfinite(self.max_duration[k]):
-                model.add_constraint(back[k] - depart[k] <= float(self.max_duration[k]), label=f"duration[{k}]")
+                limit = float(self.max_duration[k])
+                if grid:
+                    # The shortest schedule of a fixed route is determined by
+                    # sums and differences of input times and lies on this grid.
+                    cutoff = (Fraction(limit) // grid) * grid
+                    if Fraction(float(cutoff)) == cutoff:
+                        limit = float(cutoff)
+                model.add_constraint(back[k] - depart[k] <= limit, label=f"duration[{k}]")
             if self.time_rate[k]:
                 cost.append(float(self.time_rate[k]) * (back[k] - depart[k]))
         return cost
+
+    def _time_grid(self, origin):
+        """Return the exact lattice of time differences in the scheduling data."""
+
+        dates = np.concatenate((self.windows[self.customers].ravel(), self.start, self.end))
+        anchor = Fraction(float(origin))
+        offsets = [Fraction(float(value)) - anchor for value in np.unique(dates[np.isfinite(dates)])]
+        intervals = [Fraction(float(value)) for value in np.union1d(self.travel, self.service[self.customers])]
+        values = offsets + intervals
+        denominator = max(value.denominator for value in values)
+        return Fraction(math.gcd(*(int(value * denominator) for value in values)), denominator)
 
     def _greedy(self):
         """Return the cost of nearest-neighbour routes (unreachable orders unserved), or ``None``."""
@@ -528,6 +560,38 @@ class FleetDistributionOptimization(Template):
                     routes[k].append(node)
                     node = successor.get((node, k))
         return self.evaluate(routes, result)
+
+
+def _add_route_limit(model, terms, limit, label):
+    """Enforce a route limit in integer units, even at sub-ULP boundaries."""
+
+    forbidden = [x for x, weight in terms if weight > limit]
+    if forbidden:
+        model.add_constraint(quicksum(forbidden) == 0, label=f"{label}_excluded")
+    permitted = [(x, weight) for x, weight in terms if 0 < weight <= limit]
+    if not permitted:
+        return
+    variables, exact = zip(*permitted)
+    unit = max(weight.denominator for weight in exact)
+    weights = [int(weight * unit) for weight in exact]
+    divisor = math.gcd(*weights)
+    weights = [weight // divisor for weight in weights]
+    upper = math.floor(limit * unit / divisor)
+    total = sum(weights)
+    if total <= upper:
+        return
+    if total >= 2**45:
+        weights, upper = _binary_count_bound(weights, upper)
+        total = sum(weights)
+        if total >= 2**45:
+            compact = _compact_decimal_binary_bound(exact, limit)
+            if compact is not None:
+                weights, upper = compact
+                total = sum(weights)
+    if total < 2**45:
+        model.add_constraint(dot(weights, variables) <= upper, label=label)
+    else:
+        _add_binary_limit_carries(model, variables, weights, upper, label)
 
 
 def _location(value, n, name):

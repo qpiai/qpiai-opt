@@ -8,13 +8,22 @@ from fractions import Fraction
 
 import numpy as np
 
-from .._base import Solution, Template, distance_matrix, finite_real, flag, real_array
+from ...opt_modeller.utils.exceptions import NumericalStabilityError
+from .._base import (
+    Solution,
+    Template,
+    distance_matrix,
+    finite_real,
+    flag,
+    positive_integer,
+    real_array,
+)
 from ..combinatorial.vertex_selection import MaximumIndependentSet
 
 
 @dataclass(frozen=True)
 class CorrespondenceSolution(Solution):
-    """``inliers`` lists the selected correspondences ``(source, target)`` by point index;
+    """``inliers`` lists the graph-selected correspondences ``(source, target)`` by point index;
     ``rotation`` and ``translation`` are the least-squares rigid transform mapping their
     source points onto their targets (``None`` with fewer than two inliers) and ``rmse`` its
     residual. ``objective`` is the total weight of the inliers."""
@@ -36,6 +45,8 @@ class GeometricCorrespondenceSelection(Template):
     inlier matches preserve their distance: ``| |q_a - q_b| - scale |p_a - p_b| | <= 2
     noise_bound (1 + scale)``; matches that break this cannot both be inliers. With
     ``one_to_one`` (default ``True``) no source or target point is matched twice.
+    The graph selects pairwise-consistent correspondences. The fitted proper rotation
+    is checked separately against the pointwise bound ``noise_bound * (1 + scale)``.
     """
 
     formulations = MaximumIndependentSet._native
@@ -58,10 +69,10 @@ class GeometricCorrespondenceSelection(Template):
             if len(entry) not in (2, 3):
                 raise ValueError(f"Correspondence {entry!r} must be (i, j) or (i, j, weight)")
             try:
-                i, j = int(entry[0]), int(entry[1])
-            except (ValueError, OverflowError):  # nan or infinite
-                i = j = None
-            if i is None or entry[0] != i or entry[1] != j or not 0 <= i < len(self.source) or not 0 <= j < len(self.target):
+                i, j = (positive_integer(v, "correspondence index", minimum=0) for v in entry[:2])
+            except (TypeError, ValueError) as exc:
+                raise ValueError(f"Correspondence {entry!r} must name existing point indices") from exc
+            if i >= len(self.source) or j >= len(self.target):
                 raise ValueError(f"Correspondence {entry!r} must name existing point indices")
             pairs.append((i, j))
             weights.append(finite_real(entry[2] if len(entry) == 3 else 1.0, "correspondence weight", nonnegative=True))
@@ -99,15 +110,66 @@ class GeometricCorrespondenceSelection(Template):
         chosen = sorted(core.vertices)
         inliers = [self.pairs[c] for c in chosen]
         rotation = translation = rmse = None
+        violations = [v.replace("Nodes", "Correspondences") for v in core.violations]
         if len(inliers) >= 2:
-            rotation, translation, rmse = self.fit([i for i, _ in inliers], [j for _, j in inliers])
-        violations = tuple(v.replace("Nodes", "Correspondences") for v in core.violations)
-        return CorrespondenceSolution(core.objective, violations, result, inliers, rotation, translation, rmse)
+            source, target = zip(*inliers)
+            rotation, translation, rmse, residuals = self._fit(source, target)
+            if not self.noise and not self._exact_congruence(source, target):
+                violations.append("Selected correspondences do not admit an exact proper rigid transform at the given scale")
+            elif self.noise:
+                bound = Fraction(self.noise) * (1 + Fraction(self.scale))
+                for pair, residual in zip(inliers, residuals):
+                    distance = math.hypot(*residual)
+                    if math.isinf(distance) or Fraction(distance) > bound:
+                        violations.append(f"Correspondence {pair!r} exceeds the pointwise noise bound after the rigid fit")
+        if core.feasible and violations and result is not None and result.problem_class == "MILP" and result.info().optimality_proven:
+            raise NumericalStabilityError("The optimal pairwise selection failed rigid-fit validation. " + " ".join(violations))
+        return CorrespondenceSolution(core.objective, tuple(violations), result, inliers, rotation, translation, rmse)
+
+    def _exact_congruence(self, source, target):
+        """Check preservation of the Gram matrix and, at full rank, orientation."""
+
+        def differences(points):
+            origin = list(map(Fraction, points[0].tolist()))
+            return [[Fraction(value) - start for value, start in zip(point, origin)] for point in points.tolist()]
+
+        p, q = differences(self.source[list(source)]), differences(self.target[list(target)])
+        scale2 = Fraction(self.scale) ** 2
+        basis = []
+        for i, (left, right) in enumerate(zip(p, q)):
+            if sum(v * v for v in left) * scale2 != sum(v * v for v in right):
+                return False
+            work = left.copy()
+            for j, pivot, reduced in basis:
+                if sum(a * b for a, b in zip(left, p[j])) * scale2 != sum(a * b for a, b in zip(right, q[j])):
+                    return False
+                factor = work[pivot] / reduced[pivot]
+                work = [a - factor * b for a, b in zip(work, reduced)]
+            pivot = next((k for k, value in enumerate(work) if value), None)
+            if pivot is not None:
+                basis.append((i, pivot, work))
+        if len(basis) < len(p[0]):
+            # A reflection on the data span can be extended to a proper rotation.
+            return True
+
+        def determinant(rows):
+            a, b, *tail = rows
+            if not tail:
+                return a[0] * b[1] - a[1] * b[0]
+            (c,) = tail
+            return sum(a[k] * (b[(k + 1) % 3] * c[(k + 2) % 3] - b[(k + 2) % 3] * c[(k + 1) % 3])
+                       for k in range(3))
+
+        return determinant([p[i] for i, _, _ in basis]) * determinant([q[i] for i, _, _ in basis]) > 0
 
     def fit(self, source_indices, target_indices):
         """Return the least-squares ``(rotation, translation, rmse)`` (Kabsch, at the given
         scale) mapping the listed source points onto the listed target points."""
 
+        rotation, translation, rmse, _ = self._fit(source_indices, target_indices)
+        return rotation, translation, rmse
+
+    def _fit(self, source_indices, target_indices):
         p, q = self.source[list(source_indices)], self.target[list(target_indices)]
         if p.shape != q.shape or len(p) == 0:
             raise ValueError("source and target indices must identify equally sized nonempty point sets")
@@ -137,4 +199,7 @@ class GeometricCorrespondenceSelection(Template):
         except OverflowError as exc:
             raise ValueError("The rigid fit exceeds finite coordinate precision") from exc
         largest = np.abs(residual).max(initial=0.0) or 1.0  # scaled, so the squares cannot overflow
-        return rotation, translation, float(largest * np.sqrt(((residual / largest) ** 2).sum(axis=1).mean()))
+        rmse = float(largest * np.sqrt(((residual / largest) ** 2).sum(axis=1).mean()))
+        if not math.isfinite(rmse):
+            raise ValueError("The rigid fit residual exceeds the finite numeric range")
+        return rotation, translation, rmse, residual

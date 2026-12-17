@@ -185,7 +185,7 @@ Explicit `LP` compilation rejects retained discrete variables. Unsupported optio
 estimate_penalty_weight(constraint, **compile_options)
 ```
 
-Return the compiler's automatic hard-constraint weight as `float` without changing model state. Set the objective before calling this method. Supply a constraint object, effective label, or zero-based non-Boolean integer index; an unattached object is added only to the estimation snapshot. Unknown labels or indices raise `ModelValidationError`. A `CustomPenalty`, whether supplied directly or selected by label/index, raises `ConstraintValidationError` because it has no automatic hard-constraint weight. Redundant constraints return `0.0`. Encoding options and compilation failures follow `to_qubo_triplets()`, or `to_hubo_dict()` when the source objective has degree above two.
+Return the compiler's automatic hard-constraint weight as `float` without changing model state. Set the objective before calling this method. Supply a constraint object, effective label, or zero-based non-Boolean integer index; an unattached object is added only to the estimation snapshot. Unknown labels or indices raise `ModelValidationError`. A `CustomPenalty`, whether supplied directly or selected by label/index, raises `ConstraintValidationError` because it has no automatic hard-constraint weight. Redundant constraints return `0.0`. Encoding options follow `to_qubo_triplets()`, or `to_hubo_dict()` when the source objective has degree above two.
 
 #### Method: `to_qubo_triplets`
 
@@ -196,6 +196,8 @@ to_qubo_triplets(*, matrix_format='symmetric', continuous_bits=None, continuous_
 Return `(rows, columns, coefficients, offset)`: one-dimensional NumPy `int64`, `int64`, and `float64` arrays of equal length, plus a `float` offset. Indices address the latest `qubo_variable_names`, including generated encoding variables. `"upper"` stores direct polynomial coefficients; `"symmetric"` splits off-diagonal coefficients across mirrored entries and raises `InvalidQUBOError` for one with no exact binary64 half. The represented energy is normalized to minimization, including the offset for source MAX models.
 
 `continuous_bits`, `continuous_precision`, and `max_bits` control finite domain encoding; neither continuous resolution option is inferred. `max_bits=20` limits each continuous variable's encoding. `strict_penalties` is a Boolean. See [QUBO encoding options](qubo-modeller.md) for exact resolution and domain rules. Compilation failures restore the prior compiled state; no partial decoding map is published.
+
+QUBO, HUBO, and Ising exports raise `InvalidQUBOError` if binary64 rounding would erase an offset contribution. Solve the source model to retain its objective when a standalone export cannot store the offset.
 
 `strict_penalties=False` is the default. An explicit hard-constraint weight below the computed safe threshold emits `UserWarning`: `Selected penalty may be insufficient. Recommended penalty weight: {x}.` Here `x` is that threshold. `strict_penalties=True` raises `ConstraintValidationError` instead. Omitted weights still use automatic safe selection.
 

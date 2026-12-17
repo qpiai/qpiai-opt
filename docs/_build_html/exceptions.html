@@ -106,8 +106,8 @@
 </tr>
 <tr>
 <td><code>InvalidQUBOError</code></td>
-<td>QUBO validation, matrix conversion, energy evaluation, or QUBO/Ising conversion receives malformed keys, indices, coefficients, samples, sense, or degree.</td>
-<td>Normalize the representation and provide finite quadratic coefficients and binary samples.</td>
+<td>Invalid QUBO or Ising data, or a standalone QUBO, HUBO, or Ising export whose offset would lose a contribution in binary64.</td>
+<td>Correct the reported input.</td>
 </tr>
 <tr>
 <td><code>EncodingError</code></td>
@@ -198,7 +198,7 @@ LocalLimitExceeded(problem_class, *, observed, limits, explanation, next_action)
 </tbody>
 </table>
 <p>Transport errors from <code>requests</code>, Pydantic <code>ValidationError</code>, and built-in <code>TimeoutError</code>, <code>ValueError</code>, <code>TypeError</code>, <code>KeyError</code>, <code>ZeroDivisionError</code>, <code>ImportError</code>, <code>FileNotFoundError</code>, and <code>OSError</code> keep their own types. The relevant modelling, interoperability, solver, and platform chapters state which operation raises each one.</p>
-<p>A QPU gate-based run raises these same types: the platform's <code>APIError</code> for a rejected circuit job, <code>JobFailedError</code> or <code>JobCancelledError</code> for a failed or cancelled one, <code>TimeoutError</code> when a job outlives <code>QuantumRun.timeout</code>, and <code>RuntimeError</code> for a malformed measurement result. Each carries an exception note naming the run's problem ID and the circuit jobs that completed, so the run can be reconciled without resubmitting. See <a href="quantum-optimization.html#qpu-execution-on-qpiai-opt">QPU execution</a>.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.0</p><div class="pager"><a class="pager-card previous" href="api-quantum.html"><span>Previous</span><strong>Gate-based optimization API reference</strong></a><a class="pager-card next" href="api-modeller.html"><span>Next</span><strong>Modeller API reference</strong></a></div></footer></main>
+<p>A QPU gate-based run raises these same types: the platform's <code>APIError</code> for a rejected circuit job, <code>JobFailedError</code> or <code>JobCancelledError</code> for a failed or cancelled one, <code>TimeoutError</code> when a job outlives <code>QuantumRun.timeout</code>, and <code>RuntimeError</code> for a malformed measurement result. Each carries an exception note naming the run's problem ID and the circuit jobs that completed, so the run can be reconciled without resubmitting. See <a href="quantum-optimization.html#qpu-execution-on-qpiai-opt">QPU execution</a>.</p></article><footer class="page-footer"><p><a href="automation.html">Automation guide</a> · QpiAI Opt 1.1.1</p><div class="pager"><a class="pager-card previous" href="api-quantum.html"><span>Previous</span><strong>Gate-based optimization API reference</strong></a><a class="pager-card next" href="api-modeller.html"><span>Next</span><strong>Modeller API reference</strong></a></div></footer></main>
 <aside class="toc" aria-label="On this page"><div class="toc-inner"><h2>On this page</h2><a class="toc-level-2" href="#modeller-exceptions">Modeller exceptions</a><a class="toc-level-2" href="#solver-and-platform-exceptions">Solver and platform exceptions</a></div></aside>
 </div>
 <div class="search-backdrop" id="search-backdrop" hidden><div class="search-dialog" role="dialog" aria-modal="true" aria-label="Documentation search"><div class="search-box"><input id="search-input" type="search" autocomplete="off" placeholder="Search APIs, models, fields, limits, and errors"><button id="search-close" type="button">Esc</button></div><div class="search-results" id="search-results"></div></div></div>

@@ -99,12 +99,17 @@ def dispatch_encoders(
         return expression
 
     expanded_terms = []
+    unchanged = []
     for term in expression.terms:
-        term_expression = Expression(constant=term.coefficient)
+        if not any(variable in mapping for variable in term.variables):
+            unchanged.append(term)
+            continue
+        term_expression = Expression._symbolic_with_constants([], term._coefficient_contributions)
         for variable in term.variables:
             term_expression = term_expression * mapping.get(variable, variable)
         expanded_terms.append(term_expression)
-    expanded = quicksum(expanded_terms) + expression.constant
+    expanded = quicksum([Expression._symbolic_with_constants(unchanged, expression._constant_contributions),
+                         *expanded_terms])
     expanded.encoding_map = {
         source.name: encoded.encoding
         for source, encoded in mapping.items()

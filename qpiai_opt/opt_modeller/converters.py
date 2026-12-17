@@ -16,7 +16,7 @@ from .formats.qubo import (
     to_qubo_dict,
 )
 from .model import Model
-from .utils.exceptions import InvalidQUBOError, ModelCompilationError
+from .utils.exceptions import InvalidQUBOError, ModelCompilationError, NumericalStabilityError
 from .variables import Binary
 
 
@@ -248,7 +248,7 @@ class _IsingData:
             raise InvalidQUBOError("Ising coefficient aggregation overflowed") from exc
 
         try:
-            offset = finite_fsum(offset_contributions)
+            offset = _conversion_offset(offset_contributions, "Ising")
         except OverflowError as exc:
             raise InvalidQUBOError("Ising offset aggregation overflowed") from exc
 
@@ -451,12 +451,15 @@ def _preserves_energy_order(source, error, *, spins=False):
     if sum(map(abs, errors.values())) < math.gcd(*exact.values()):
         return True
 
-    labels = {variable for term in exact.keys() | errors.keys() for variable in term}
-    if len(labels) > 10:
+    keys = exact.keys() | errors.keys()
+    labels = {variable for term in keys for variable in term}
+    # Bound the work of the exact fallback by the number of term evaluations.
+    # Sparse models can be checked across more states than dense models.
+    if len(labels) > 18 or (1 << len(labels)) * len(keys) > 2**20:
         return False
     indices = {label: i for i, label in enumerate(labels)}
     terms = [(sum(1 << indices[label] for label in term), exact.get(term, 0), errors.get(term, 0))
-             for term in exact.keys() | errors.keys()]
+             for term in keys]
     energies = []
     for bits in range(1 << len(indices)):
         before = after = 0
@@ -470,6 +473,37 @@ def _preserves_energy_order(source, error, *, spins=False):
     # The largest rounded energy in each source tie group must stay below the
     # smallest rounded energy in the next group.
     return all(a == b or r < s for (a, r), (b, s) in zip(energies, energies[1:]))
+
+
+def _round_polynomial_coefficients(contributions, representation, *, spins=False, allow_rounded_offset=False):
+    """Combine like terms and reject rounding that can erase an energy preference."""
+
+    groups = {}
+    for term, coefficient in contributions:
+        previous = groups.get(term)
+        if previous is None:
+            groups[term] = coefficient
+        elif isinstance(previous, list):
+            previous.append(coefficient)
+        else:
+            groups[term] = [previous, coefficient]
+    errors = {}
+    for term, values in groups.items():
+        if isinstance(values, list):
+            if not term:
+                groups[term] = _conversion_offset(values, representation, allow_rounded=allow_rounded_offset)
+                continue
+            groups[term] = rounded = finite_fsum(values)
+            if finite_fsum([*values, -rounded]):
+                errors[term] = Fraction(rounded) - sum(map(Fraction, values), Fraction())
+    if errors:
+        source = {term: Fraction(value) - errors.get(term, 0) for term, value in groups.items() if term}
+        if not _preserves_energy_order(source, errors, spins=spins):
+            raise NumericalStabilityError(
+                f"{representation} coefficient rounding can change the objective ordering. "
+                "Rescale or reformulate the source problem."
+            )
+    return groups
 
 
 def _sum_conversion_coefficients(contributions, destination, *, quadratic=None, allow_rounded_fields=False):
@@ -514,15 +548,18 @@ def _sum_conversion_coefficients(contributions, destination, *, quadratic=None, 
 
 def _conversion_offset(contributions, destination, *, allow_rounded=False):
     offset = finite_fsum(contributions)
-    if not allow_rounded:
+    if not allow_rounded and len(contributions) > 1:
         smallest = min((abs(value) for value in contributions if value), default=math.inf)
         if smallest <= math.ulp(offset) and abs(finite_fsum([*contributions, -offset])) >= smallest:
-            raise InvalidQUBOError(f"Conversion to {destination} loses an energy offset contribution in binary64")
+            raise InvalidQUBOError(
+                f"{destination} cannot store an energy offset contribution in binary64"
+            )
     return offset
 
 
 def _qubo_to_ising_data(
     qubo, *, num_variables=None, constant=0.0, variable_names=None, allow_rounded_fields=False, allow_rounded_offset=False,
+    offset_parts=(),
 ):
     canonical, inferred = _canonical_qubo(qubo)
     count = _validated_variable_count(num_variables, inferred)
@@ -530,7 +567,7 @@ def _qubo_to_ising_data(
         names = ()
     else:
         names = _validated_variable_names(variable_names, count)
-    offset_contributions = [_finite_constant(constant)]
+    offset_contributions = [_finite_constant(constant), *offset_parts]
     linear_contributions = []
     quadratic = {}
     for (left, right), coefficient in canonical.items():

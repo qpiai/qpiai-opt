@@ -6,7 +6,7 @@ import numbers
 import re
 import textwrap
 import warnings
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from collections.abc import Mapping
 from contextlib import contextmanager
 from copy import deepcopy
@@ -34,6 +34,7 @@ from .constraints import (
     LogicalConstraint,
 )
 from .constraints.relational import (
+    _exact_linear_parts,
     expression_bounds,
     expression_lattice_step,
     linear_coefficients,
@@ -197,6 +198,8 @@ def _tight_binary_inequality(coefficients, upper):
     maximum = sum(max(0, value) for value in coefficients)
     if upper >= maximum:
         return [Fraction()] * len(coefficients), Fraction()
+    if upper < minimum:
+        return [Fraction()] * len(coefficients), Fraction(-1)
     for i in sorted(range(len(coefficients)), key=lambda j: abs(coefficients[j]), reverse=True):
         value = coefficients[i]
         low, high = min(0, value), max(0, value)
@@ -217,6 +220,122 @@ def _tight_binary_inequality(coefficients, upper):
         minimum += min(0, new_value) - low
         maximum += max(0, new_value) - high
     return coefficients, upper
+
+
+def _binary_count_bound(coefficients, upper):
+    """Recognize a count bound by comparing the heaviest and lightest selections."""
+
+    positive = sorted(abs(value) for value in coefficients if value)
+    shifted = upper - sum(min(0, value) for value in coefficients)
+    largest = smallest = 0
+    for count, (low, high) in enumerate(zip(positive, reversed(positive))):
+        if largest > shifted:
+            break
+        if smallest + low > shifted:
+            return ([(value > 0) - (value < 0) for value in coefficients],
+                    count - sum(value < 0 for value in coefficients))
+        smallest += low
+        largest += high
+    return coefficients, upper
+
+
+def _compact_decimal_binary_bound(coefficients, upper):
+    """Certify a smaller integer row for coefficients supplied as decimal floats."""
+
+    nominal = [Fraction(str(float(value))) for value in coefficients]
+    denominator = math.lcm(*(value.denominator for value in nominal))
+    integers = [int(value * denominator) for value in nominal]
+    divisor = math.gcd(*integers)
+    integers = [value // divisor for value in integers]
+    step = Fraction(divisor, denominator)
+    if sum(map(abs, integers)) >= 2**26:
+        return None
+
+    errors = [value - weight * step for value, weight in zip(coefficients, integers)]
+    safe = math.floor((upper - sum(max(0, error) for error in errors)) / step)
+    possible = math.floor((upper - sum(min(0, error) for error in errors)) / step)
+    if safe == possible:
+        return integers, safe
+
+    # Only activities strictly above safe and at most possible can disagree
+    # with the nominal row. Keep the exact activity extremes for each nominal
+    # activity in each half, since those determine both possible outcomes.
+    exact_unit = max(upper.denominator, *(value.denominator for value in coefficients))
+    exact_weights = [int(value * exact_unit) for value in coefficients]
+    exact_upper = int(upper * exact_unit)
+    middle = len(integers) // 2
+    halves = []
+    for start, end in ((0, middle), (middle, len(integers))):
+        activities = {0: (0, 0)}
+        for nominal_weight, exact_weight in zip(integers[start:end], exact_weights[start:end]):
+            following = activities.copy()
+            for activity, (low, high) in activities.items():
+                total = activity + nominal_weight
+                low, high = low + exact_weight, high + exact_weight
+                if total in following:
+                    other_low, other_high = following[total]
+                    low, high = min(low, other_low), max(high, other_high)
+                following[total] = low, high
+            if len(following) > 2**13:
+                return None
+            activities = following
+        halves.append(activities)
+    first, second = halves
+    sorted_activities = sorted(second)
+    feasible, forbidden = safe, possible + 1
+    checked = 0
+    for activity, (low, high) in first.items():
+        start = bisect_left(sorted_activities, safe + 1 - activity)
+        end = bisect_right(sorted_activities, possible - activity)
+        checked += end - start
+        if checked > 2**17:
+            return None
+        for other in sorted_activities[start:end]:
+            other_low, other_high = second[other]
+            total = activity + other
+            if low + other_low <= exact_upper:
+                feasible = max(feasible, total)
+            if high + other_high > exact_upper:
+                forbidden = min(forbidden, total)
+            if feasible >= forbidden:
+                return None
+    return integers, feasible
+
+
+def _separated_binary_bound(integers, denominator, divisor, threshold, direction):
+    """Find a safe floating bound between attainable activities on a small binary row."""
+
+    middle = len(integers) // 2
+    halves = []
+    for block in (integers[:middle], integers[middle:]):
+        activities = [0]
+        for coefficient in block:
+            activities += [activity + direction * coefficient for activity in activities]
+        halves.append(activities)
+    left, right = halves
+    right.sort()
+    feasible = forbidden = None
+    threshold *= direction * divisor
+    for activity in left:
+        split = bisect_right(right, threshold - activity)
+        if split:
+            value = activity + right[split - 1]
+            feasible = value if feasible is None else max(feasible, value)
+        if split < len(right):
+            value = activity + right[split]
+            forbidden = value if forbidden is None else min(forbidden, value)
+    if feasible is None or forbidden is None:
+        return [0.0] * len(integers), float(-direction if feasible is None else 0)
+    midpoint = Fraction(direction * (feasible + forbidden), 2 * denominator)
+    coefficients = [value / denominator for value in integers]
+    bound = float(midpoint)
+    rounding = sum(abs(Fraction(value) - Fraction(coefficient, denominator))
+                   for value, coefficient in zip(coefficients, integers)) + abs(Fraction(bound) - midpoint)
+    activity_scale = math.fsum(abs(value) for value in coefficients)
+    arithmetic = math.ulp(activity_scale) * (len(integers) + 2)
+    if Fraction(forbidden - feasible, 2 * denominator) > rounding + Fraction(arithmetic + DEFAULT_FEASIBILITY_TOLERANCE):
+        return coefficients, bound
+    return None
 
 
 class Model:
@@ -1123,9 +1242,9 @@ class Model:
             if not isinstance(item["constraint"], CustomPenalty):
                 item["weight"] = None
         if self.objective.degree() > 2:
-            snapshot.to_hubo_dict(**compile_options)
+            snapshot._to_hubo_dict(allow_rounded_offset=True, **compile_options)
         else:
-            snapshot.to_qubo_triplets(**compile_options)
+            snapshot._to_qubo_triplets(allow_rounded_offset=True, **compile_options)
         label = snapshot._constraint_name(index, snapshot.constraints[index])
         for record in snapshot.transformation_metadata:
             if record.get("stage") == "constraint_encoding" and record.get("constraint") == label:
@@ -1137,8 +1256,11 @@ class Model:
     def to_ising_dict(self, **compile_options):
         """Return indexed Ising coefficients, offset, source sense, and names."""
 
+        return self._to_ising_dict(allow_rounded_offset=False, **compile_options)
+
+    def _to_ising_dict(self, *, allow_rounded_offset, **compile_options):
         with self._compilation_transaction():
-            converted = self._to_ising(compile_options)
+            converted = self._to_ising(compile_options, allow_rounded_offset=allow_rounded_offset)
             sign = -1.0 if self.sense == "MAX" else 1.0
             return {
                 "problem_type": "ISING",
@@ -1167,6 +1289,30 @@ class Model:
         ``strict_penalties=True`` rejects them instead.
         """
 
+        return self._to_qubo_triplets(
+            matrix_format=matrix_format,
+            continuous_bits=continuous_bits,
+            continuous_precision=continuous_precision,
+            max_bits=max_bits,
+            strict_penalties=strict_penalties,
+            allow_rounded_offset=False,
+        )
+
+    def _to_qubo_triplets(self, *, allow_rounded_offset, **compile_options):
+        from .converters import _conversion_offset
+
+        with self._compilation_transaction():
+            rows, cols, coefficients, parts = self._compile_qubo_triplets(**compile_options)
+            try:
+                offset = _conversion_offset(parts, "QUBO", allow_rounded=allow_rounded_offset)
+            except OverflowError as exc:
+                raise ModelCompilationError("QUBO offset overflowed; rescale the model") from exc
+            return rows, cols, coefficients, offset
+
+    def _compile_qubo_triplets(
+        self, *, matrix_format="symmetric", continuous_bits=None, continuous_precision=None,
+        max_bits=20, strict_penalties=False,
+    ):
         strict_penalties = _validate_boolean_option(strict_penalties, "strict_penalties")
         from .formats.qubo import (
             _format_canonical_upper_triplets,
@@ -1174,35 +1320,36 @@ class Model:
         )
 
         matrix_format = normalize_qubo_matrix_format(matrix_format)
-        with self._compilation_transaction():
-            self._validate_qubo_source()
-            expression, compiled_variables = self._compile_binary_polynomial(
-                maximum_degree=2,
-                continuous_bits=continuous_bits,
-                continuous_precision=continuous_precision,
-                max_bits=max_bits,
-                strict_penalties=strict_penalties,
-            )
-            rows, cols, coefficients, constant = self._lower_quadratic(expression)
-            rows, cols, coefficients = self._aggregate_qubo(rows, cols, coefficients)
-            rows, cols = self._compact_qubo_indices(compiled_variables, rows, cols)
-            swap = rows > cols
-            rows[swap], cols[swap] = cols[swap].copy(), rows[swap].copy()
-            rows, cols, coefficients = self._aggregate_qubo(rows, cols, coefficients)
-            rows, cols, coefficients = _format_canonical_upper_triplets(
-                rows,
-                cols,
-                coefficients,
-                matrix_format=matrix_format,
-            )
-            return rows, cols, coefficients, constant
+        self._validate_qubo_source()
+        expression, compiled_variables = self._compile_binary_polynomial(
+            maximum_degree=2,
+            continuous_bits=continuous_bits,
+            continuous_precision=continuous_precision,
+            max_bits=max_bits,
+            strict_penalties=strict_penalties,
+        )
+        rows, cols, coefficients, constant = self._lower_quadratic(expression)
+        rows, cols, coefficients = self._aggregate_qubo(rows, cols, coefficients)
+        rows, cols = self._compact_qubo_indices(compiled_variables, rows, cols)
+        swap = rows > cols
+        rows[swap], cols[swap] = cols[swap].copy(), rows[swap].copy()
+        rows, cols, coefficients = self._aggregate_qubo(rows, cols, coefficients)
+        rows, cols, coefficients = _format_canonical_upper_triplets(
+            rows,
+            cols,
+            coefficients,
+            matrix_format=matrix_format,
+        )
+        return rows, cols, coefficients, constant
 
     def to_qubo_dict(self, *, matrix_format="symmetric", **compile_options):
         """Return a QUBO dictionary and offset in the selected matrix format."""
 
-        rows, cols, coefficients, offset = self.to_qubo_triplets(
-            matrix_format=matrix_format,
-            **compile_options,
+        return self._to_qubo_dict(matrix_format=matrix_format, allow_rounded_offset=False, **compile_options)
+
+    def _to_qubo_dict(self, *, matrix_format="symmetric", allow_rounded_offset, **compile_options):
+        rows, cols, coefficients, offset = self._to_qubo_triplets(
+            matrix_format=matrix_format, allow_rounded_offset=allow_rounded_offset, **compile_options,
         )
         return (
             {
@@ -1220,19 +1367,21 @@ class Model:
             if compile_options:
                 unknown = ", ".join(sorted(compile_options))
                 raise TypeError(f"Native Ising compilation does not accept QUBO options: {unknown}")
-            return self._compile_ising()
+            return self._compile_ising(allow_rounded_offset=allow_rounded_offset)
         if any(variable.var_type == "SPIN" for variable in variables):
             self._validate_ising_source()
 
         from .converters import _qubo_to_ising_data
 
-        qubo, offset = self.to_qubo_dict(matrix_format="upper", **compile_options)
+        rows, cols, coefficients, offset_parts = self._compile_qubo_triplets(
+            matrix_format="upper", **compile_options,
+        )
         ising_convert = _qubo_to_ising_data(
-            qubo,
+            {(int(i), int(j)): float(value) for i, j, value in zip(rows, cols, coefficients)},
             num_variables=len(self.qubo_variable_names),
-            constant=offset,
             variable_names=self.qubo_variable_names,
             allow_rounded_offset=allow_rounded_offset,
+            offset_parts=offset_parts,
         )
         converted = ising_convert.with_original_sense(self.sense)
         self.transformation_metadata.append(
@@ -1243,50 +1392,40 @@ class Model:
         )
         return converted
 
-    def _compile_ising(self):
+    def _compile_ising(self, *, allow_rounded_offset):
         """Compile a native spin objective to canonical ``h``, ``J``, and offset."""
 
         self._validate_ising_source()
         variables = self.variables()
         index_by_identity = {id(variable): index for index, variable in enumerate(variables)}
-        linear_contributions = []
-        quadratic_contributions = []
         sign = -1.0 if self.sense == "MAX" else 1.0
-        offset_contributions = [sign * float(self.objective.constant)]
+        contributions = [((), sign * value) for value in self.objective._constant_contributions]
 
         for term in self.objective.terms:
             parity = {}
             for variable in term.variables:
                 identity = id(variable)
                 parity[identity] = not parity.get(identity, False)
-            active = sorted(
-                (index_by_identity[identity] for identity, odd in parity.items() if odd)
-            )
-            coefficient = sign * float(term.coefficient)
-            if not active:
-                offset_contributions.append(coefficient)
-            elif len(active) == 1:
-                linear_contributions.append((active[0], coefficient))
-            elif len(active) == 2:
-                quadratic_contributions.append(((active[0], active[1]), coefficient))
-            else:
+            active = tuple(sorted(index_by_identity[identity] for identity, odd in parity.items() if odd))
+            if len(active) > 2:
                 raise ModelValidationError(
                     "Native Ising objectives support at most quadratic spin interactions"
                 )
+            contributions.extend((active, sign * value) for value in term._coefficient_contributions)
+
+        from .converters import _IsingData, _round_polynomial_coefficients
 
         try:
-            linear = fsum_by_key(linear_contributions)
-            quadratic = fsum_by_key(quadratic_contributions)
-            offset = finite_fsum(offset_contributions)
+            coefficients = _round_polynomial_coefficients(
+                contributions, "Ising", spins=True, allow_rounded_offset=allow_rounded_offset,
+            )
         except OverflowError as exc:
             raise ModelCompilationError("Ising coefficient aggregation overflowed") from exc
 
-        from .converters import _IsingData
-
         result = _IsingData(
-            linear={key: value for key, value in linear.items() if value != 0.0},
-            quadratic={key: value for key, value in quadratic.items() if value != 0.0},
-            offset=offset,
+            linear={term[0]: value for term, value in coefficients.items() if len(term) == 1 and value},
+            quadratic={term: value for term, value in coefficients.items() if len(term) == 2 and value},
+            offset=coefficients.get((), 0.0),
             num_variables=len(variables),
             variable_names=tuple(variable.name for variable in variables),
             original_sense=self.sense,
@@ -1320,6 +1459,18 @@ class Model:
         ``strict_penalties=True`` rejects them instead.
         """
 
+        return self._to_hubo_dict(
+            continuous_bits=continuous_bits,
+            continuous_precision=continuous_precision,
+            max_bits=max_bits,
+            strict_penalties=strict_penalties,
+            allow_rounded_offset=False,
+        )
+
+    def _to_hubo_dict(
+        self, *, allow_rounded_offset, continuous_bits=None, continuous_precision=None,
+        max_bits=20, strict_penalties=False,
+    ):
         strict_penalties = _validate_boolean_option(strict_penalties, "strict_penalties")
         with self._compilation_transaction():
             self._validate_hubo_source()
@@ -1332,7 +1483,7 @@ class Model:
             )
             from .formats.hubo import expression_to_polynomial_dict
 
-            polynomial = expression_to_polynomial_dict(expression)
+            polynomial = expression_to_polynomial_dict(expression, allow_rounded_offset=allow_rounded_offset)
             self.hubo_variable_names = sorted(variable.name for variable in compiled_variables)
             return polynomial
 
@@ -1436,6 +1587,7 @@ class Model:
                 constraint,
                 mapping,
                 token=index,
+                normalize_equality=item["weight"] is None,
             )
             if (
                 maximum_degree is not None
@@ -1538,12 +1690,11 @@ class Model:
             record[field] = sorted(names) if field == "auxiliary_variables" else names
         return result, compiled_variables
 
-    def _expanded_penalty(self, constraint, mapping, token):
+    def _expanded_penalty(self, constraint, mapping, token, *, normalize_equality):
         if isinstance(constraint, (Equal, LessEqual, GreaterEqual)):
             lhs = dispatch_encoders(constraint.lhs, mapping)
             rhs = dispatch_encoders(constraint.rhs, mapping)
             if isinstance(constraint, Equal):
-                source_difference = constraint.lhs - constraint.rhs
                 difference = lhs - rhs
                 minimum, maximum = expression_bounds(difference)
                 if minimum > 0.0 or maximum < 0.0:
@@ -1551,19 +1702,72 @@ class Model:
                         f"Equality constraint c{token} cannot reach zero over "
                         "the encoded variable bounds"
                     )
-                step = expression_lattice_step(source_difference, mapping)
+                terms = difference._grouped_terms()
+                exact = [sum(map(Fraction, term._coefficient_contributions)) for term in terms]
+                exact.append(sum(map(Fraction, difference._constant_contributions)))
+                denominator = max(Fraction(value).denominator for value in exact)
+                divisor = math.gcd(*(int(value * denominator) for value in exact))
+                step = float(Fraction(divisor, denominator)) if divisor else 1.0
+                if normalize_equality and step != 1.0:
+                    exponent = 1 - math.frexp(step)[1]
+                    # A zero bound with residual coefficients all of one sign
+                    # requires every participating bit to be zero.
+                    if terms and not exact[-1] and (
+                        all(value > 0 for value in exact[:-1])
+                        or all(value < 0 for value in exact[:-1])
+                    ):
+                        return quicksum(term.variables[0] for term in terms), 1.0
+                    try:
+                        difference = Expression._symbolic_with_constants(
+                            [Term._from_contributions(
+                                [math.ldexp(value, exponent) for value in term._coefficient_contributions],
+                                term.variables,
+                            ) for term in terms],
+                            [math.ldexp(value, exponent) for value in difference._constant_contributions],
+                        )
+                    except OverflowError as exc:
+                        raise EncodingError(
+                            f"Constraint c{token} spans too wide a numeric range for a binary penalty. "
+                            "Rescale or reformulate the equality."
+                        ) from exc
+                    step = math.ldexp(step, exponent)
                 penalty = difference**2
             else:
-                source_difference = constraint._standard_difference()
                 expanded = type(constraint)(lhs, rhs)
                 expanded._aux_name_token = token
                 difference = expanded._standard_difference()
-                specialized = self._specialized_binary_inequality_penalty(difference)
+                variables, exact, constant = _exact_linear_parts(difference)
+                specialized = self._specialized_binary_inequality_penalty(variables, exact, constant)
                 if specialized is not None:
                     penalty, rewrite = specialized
                     penalty._qpiai_rewrite = rewrite
                     return penalty, 1.0
-                step = expression_lattice_step(source_difference, mapping)
+                source_difference = difference if not mapping else constraint._standard_difference()
+                if not mapping or all(
+                    variable.var_type in {"BINARY", "INTEGER"}
+                    for variable in linear_coefficients(source_difference)[0]
+                ):
+                    denominator = max(value.denominator for value in exact)
+                    integers = [int(value * denominator) for value in exact]
+                    divisor = math.gcd(*integers)
+                    bound = math.floor(-constant * denominator / divisor)
+                    integers = [value // divisor for value in integers]
+                    integers, bound = _binary_count_bound(*_tight_binary_inequality(integers, bound))
+                    width = sum(map(abs, integers))
+                    if width > 2**20:
+                        compact = _compact_decimal_binary_bound(exact, -constant)
+                        if compact is not None and sum(map(abs, compact[0])) < width:
+                            integers, bound = compact
+                    if max(map(abs, (*integers, bound))) > 2**53:
+                        raise EncodingError(
+                            f"Constraint c{token} exceeds exact binary penalty resolution. "
+                            "Use a linear formulation or rescale the coefficients."
+                        )
+                    expanded = LessEqual(quicksum(value * var for var, value in zip(variables, integers)), bound)
+                    expanded._aux_name_token = token
+                    step = 1.0
+                else:
+                    step = expression_lattice_step(source_difference, mapping)
                 expanded._lattice_step = step
                 penalty = expanded.to_penalty()
             minimum_penalty = step * step
@@ -1591,17 +1795,24 @@ class Model:
         raise ModelCompilationError(f"Unsupported constraint type {type(constraint).__name__}")
 
     @staticmethod
-    def _specialized_binary_inequality_penalty(difference):
+    def _specialized_binary_inequality_penalty(variables, values, constant):
         """Recognize exact, slack-free penalties for common binary inequalities."""
 
-        coefficients, constant = linear_coefficients(difference)
-        if len(coefficients) < 2 or any(variable.var_type != "BINARY" for variable in coefficients):
-            return None
+        minimum = constant + sum(min(value, 0) for value in values)
+        maximum = constant + sum(max(value, 0) for value in values)
+        if maximum <= 0:
+            return Expression(), "redundant"
+        if minimum > 0:
+            raise ConstraintValidationError("Binary inequality is infeasible over the declared bounds")
+        preferred = [variable if value > 0 else 1 - variable
+                     for variable, value in zip(variables, values)]
+        if all(minimum + abs(value) > 0 for value in values):
+            return quicksum(preferred), "binary_fixed_assignment"
 
-        positives = [(variable, value) for variable, value in coefficients.items() if value > 0.0]
-        negatives = [(variable, value) for variable, value in coefficients.items() if value < 0.0]
+        positives = [(variable, value) for variable, value in zip(variables, values) if value > 0]
+        negatives = [(variable, value) for variable, value in zip(variables, values) if value < 0]
         if (
-            len(coefficients) == 2
+            len(variables) == 2
             and len(positives) == 1
             and len(negatives) == 1
             and constant == 0.0
@@ -1611,29 +1822,16 @@ class Model:
             consequent = negatives[0][0]
             return antecedent * (1 - consequent), "binary_implication"
 
-        values = list(coefficients.values())
         scale = values[0]
-        if scale > 0.0 and all(value == scale for value in values) and constant == -scale:
-            variables = list(coefficients)
+        if all(abs(value) == abs(scale) for value in values) and math.floor(-minimum / abs(scale)) == 1:
             penalty = quicksum(
-                variables[left] * variables[right]
+                preferred[left] * preferred[right]
                 for left in range(len(variables))
                 for right in range(left + 1, len(variables))
             )
-            return penalty, "binary_at_most_one"
-
-        if (
-            scale < 0.0
-            and all(value == scale for value in values)
-            and constant == -scale * (len(values) - 1)
-        ):
-            variables = list(coefficients)
-            penalty = quicksum(
-                (1 - variables[left]) * (1 - variables[right])
-                for left in range(len(variables))
-                for right in range(left + 1, len(variables))
-            )
-            return penalty, "binary_at_least_n_minus_one"
+            rewrite = ("binary_at_most_one" if not negatives else "binary_at_least_n_minus_one"
+                       if not positives else "binary_at_most_one_after_complement")
+            return penalty, rewrite
         return None
 
     def transformations(self):
@@ -1667,19 +1865,12 @@ class Model:
                     np.empty(0, dtype=np.int64),
                     np.empty(0, dtype=np.int64),
                     np.empty(0, dtype=np.float64),
-                    float(expression.constant),
+                    expression._constant_contributions,
                 )
             first = indices[:, 0]
             second = indices[:, 1]
             constant_mask = (first < 0) & (second < 0)
-            try:
-                constant = finite_fsum(
-                    [float(expression.constant), *coefficients[constant_mask].tolist()]
-                )
-            except OverflowError as exc:
-                raise ModelCompilationError(
-                    "QUBO constant aggregation overflowed; rescale the model"
-                ) from exc
+            constant_parts = [*expression._constant_contributions, *coefficients[constant_mask].tolist()]
             active = ~constant_mask
             first = first[active]
             second = second[active]
@@ -1689,39 +1880,34 @@ class Model:
             cols = np.where(linear, first, second).astype(np.int64, copy=False)
             swap = rows > cols
             rows[swap], cols[swap] = cols[swap].copy(), rows[swap].copy()
-            return rows, cols, coefficients, constant
+            return rows, cols, coefficients, constant_parts
 
         rows = []
         cols = []
         coefficients = []
-        constant_contributions = [float(expression.constant)]
+        constant_contributions = list(expression._constant_contributions)
         for term in expression.terms:
             indices = sorted({variable.index for variable in term.variables})
+            parts = term._coefficient_contributions
             if len(indices) == 0:
-                constant_contributions.append(term.coefficient)
+                constant_contributions.extend(parts)
             elif len(indices) == 1:
-                rows.append(indices[0])
-                cols.append(indices[0])
-                coefficients.append(term.coefficient)
+                rows.extend([indices[0]] * len(parts))
+                cols.extend([indices[0]] * len(parts))
+                coefficients.extend(parts)
             elif len(indices) == 2:
-                rows.append(indices[0])
-                cols.append(indices[1])
-                coefficients.append(term.coefficient)
+                rows.extend([indices[0]] * len(parts))
+                cols.extend([indices[1]] * len(parts))
+                coefficients.extend(parts)
             else:
                 raise InvalidQUBOError(
                     f"Higher-order term remains after QUBO compilation: {term.variables}"
                 )
-        try:
-            constant = finite_fsum(constant_contributions)
-        except OverflowError as exc:
-            raise ModelCompilationError(
-                "QUBO constant aggregation overflowed; rescale the model"
-            ) from exc
         return (
             np.asarray(rows, dtype=np.int64),
             np.asarray(cols, dtype=np.int64),
             np.asarray(coefficients, dtype=np.float64),
-            constant,
+            constant_contributions,
         )
 
     @staticmethod
@@ -1742,13 +1928,29 @@ class Model:
         ]
         stops = np.r_[starts[1:], len(sorted_coefficients)]
         totals = sorted_coefficients[starts].copy()
+        errors = {}
         try:
             for index in np.flatnonzero(stops - starts > 1):
-                totals[index] = finite_fsum(sorted_coefficients[starts[index] : stops[index]])
+                parts = sorted_coefficients[starts[index] : stops[index]].tolist()
+                total = totals[index] = finite_fsum(parts)
+                if finite_fsum([*parts, -total]):
+                    errors[index] = Fraction(float(total)) - sum(map(Fraction, parts), Fraction())
         except OverflowError as exc:
             raise ModelCompilationError(
                 "QUBO coefficient aggregation overflowed; rescale the model"
             ) from exc
+        if errors:
+            from .converters import _preserves_energy_order
+
+            keys = [(int(rows),) if rows == cols else (int(rows), int(cols))
+                    for rows, cols in zip(sorted_rows[starts], sorted_cols[starts])]
+            source = {key: Fraction(float(total)) - errors.get(i, 0)
+                      for i, (key, total) in enumerate(zip(keys, totals))}
+            if not _preserves_energy_order(source, {keys[i]: error for i, error in errors.items()}):
+                raise NumericalStabilityError(
+                    "QUBO coefficient rounding can change the objective ordering. "
+                    "Rescale or reformulate the source model before compiling it."
+                )
         nonzero = totals != 0.0
         return sorted_rows[starts][nonzero], sorted_cols[starts][nonzero], totals[nonzero]
 
@@ -2298,6 +2500,21 @@ class Model:
             else:
                 self._append_linear_constraint(rows, constraint_names, name, constraint)
 
+        if _skip_validation:
+            # Continuous QP row tolerances apply in solver units. Scale each small
+            # row and its bounds together by an exact binary power.
+            for row in rows:
+                coefficients = row["coefficients"]
+                magnitude = max((abs(value) for value in coefficients.values()), default=0.0)
+                if 0 < magnitude < 1.0:
+                    exponent = 1 - math.frexp(magnitude)[1]
+                    if row["rhs"]:
+                        exponent = min(exponent, max(0, 52 - math.frexp(abs(row["rhs"]))[1]))
+                    if exponent:
+                        row["coefficients"] = {key: math.ldexp(value, exponent) for key, value in coefficients.items()}
+                        for key in ("rhs", "lower", "upper"):
+                            row[key] = math.ldexp(row[key], exponent)
+
         self._add_domain_reformulations(original_variables, specs, rows, constraint_names)
         if for_milp:
             self._add_sos_reformulations(specs, rows, constraint_names)
@@ -2480,31 +2697,45 @@ class Model:
         )
         magnitudes = [abs(value) for value in coefficients.values()]
         wide = magnitudes and min(magnitudes) <= max(magnitudes) * 2.0 ** -38
-        if bound_rounded or combined or wide:
+        # A bound between two points of a simple binary lattice can be closer to a
+        # forbidden point than the solver's feasibility tolerance.
+        fractional_bound = not rhs.is_integer()
+        if bound_rounded or combined or wide or fractional_bound:
             difference = constraint.lhs - constraint.rhs
             terms = difference._grouped_terms()
             if terms and all(term.variables[0].var_type in {"BINARY", "INTEGER", "SEMI_INTEGER"} for term in terms):
                 exact = [sum(map(Fraction, term._coefficient_contributions), Fraction()) for term in terms]
-                if bound_rounded or wide or any(value != term.coefficient for value, term in zip(exact, terms)):
+                all_binary = all(term.variables[0].var_type == "BINARY" for term in terms)
+                if bound_rounded or wide or (fractional_bound and all_binary) or any(value != term.coefficient for value, term in zip(exact, terms)):
                     exact_rhs = sum(map(Fraction, right_constants), Fraction()) - sum(map(Fraction, left_constants), Fraction())
                     variables = [term.variables[0] for term in terms]
-                    if symbol != "==" and all(variable.var_type == "BINARY" for variable in variables):
+                    if symbol != "==" and all_binary:
                         direction = 1 if symbol == "<=" else -1
                         coeffs, upper = _tight_binary_inequality([direction * value for value in exact], direction * exact_rhs)
+                        coeffs, upper = _binary_count_bound(coeffs, upper)
                         exact = [direction * value for value in coeffs]
                         exact_rhs = direction * upper
                     if not any(exact):
                         coefficients, rhs = {}, float(exact_rhs)
                     else:
-                        denominator = max(coefficient.denominator for coefficient in exact)
+                        denominator = max(value.denominator for value in exact)
                         integers = [int(coefficient * denominator) for coefficient in exact]
                         divisor = math.gcd(*integers)
-                        lattice_rhs = exact_rhs * denominator / divisor
+                        lattice_rhs = Fraction(exact_rhs) * denominator / divisor
                         if symbol == "==" and lattice_rhs.denominator != 1:
                             coefficients, rhs = {}, 1.0
                         else:
                             bound = math.floor(lattice_rhs) if symbol == "<=" else math.ceil(lattice_rhs)
                             normalized = [coefficient // divisor for coefficient in integers]
+                            if all_binary and symbol != "==" and max(map(abs, normalized)) >= 2**40:
+                                projected = (_separated_binary_bound(integers, denominator, divisor, bound, direction)
+                                             if len(integers) <= 24 else None)
+                                if projected is not None:
+                                    normalized, bound = projected
+                                elif not (bound_rounded or combined or wide):
+                                    # The input row itself was representable. Keep its
+                                    # coefficients when the lattice would inflate them.
+                                    normalized, bound = [coefficients.get(variable.name, 0.0) for variable in variables], rhs
                             try:
                                 if any(float(value) != value for value in (*normalized, bound)):
                                     raise OverflowError

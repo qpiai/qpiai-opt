@@ -239,6 +239,24 @@ class UnitCommitmentOptimization(Template):
             real_array(emergency_limits, "emergency_limits", ndim=1, nonnegative=True, allow_infinite=True)
         if self.emergency.shape != (m,):
             raise ValueError("emergency_limits needs one value per line")
+        self.line_ends, self.reactance, self.slack = ends.tolist(), reactance, slack
+        self.angle_scenarios = set()
+        injection_buses = np.any(self.load != 0, axis=1)
+        injection_buses[self.unit_bus[self.pmax > 0]] = True
+        base_factors = self.ptdf[:, injection_buses]
+        for c, k in enumerate((None, *self.outages), start=-1):
+            if k is None:
+                candidate = base_factors[np.isfinite(self.limits)]
+            elif k in self.outage_ptdf:
+                candidate = self.outage_ptdf[k][np.isfinite(self.emergency)][:, injection_buses]
+            else:
+                limited = np.isfinite(self.emergency)
+                limited[k] = False
+                candidate = base_factors[limited] + self.lodf[limited, c, None] * base_factors[k]
+            magnitudes = np.abs(candidate)
+            scale = np.minimum(1, magnitudes.max(axis=1, initial=0.0))
+            if np.any((magnitudes > 0) & (magnitudes <= 1e-9 * scale[:, None])):
+                self.angle_scenarios.add(k)
 
     def _build(self, formulation, penalty):
         G, T = len(self.names), self.periods
@@ -349,15 +367,41 @@ class UnitCommitmentOptimization(Template):
             model.add_constraint(flow <= bound, label=label)
             model.add_constraint(flow >= -bound)
 
-        for line_index, limit in enumerate(self.limits):
-            if np.isfinite(limit):
-                limits(self.ptdf[line_index], limit, f"flow[{line_index},{t}]")
+        def angle_flows(outage, ratings):
+            # Use the original branch equations when eliminating angles would
+            # produce cancellation near the solver's matrix threshold.
+            scenario = "base" if outage is None else str(outage)
+            angles = [0 if b == self.slack else Continuous(f"angle[{scenario},{b},{t}]", -math.inf, math.inf)
+                      for b in range(len(self.buses))]
+            incidence = [[] for _ in self.buses]
+            for e, (tail, head) in enumerate(self.line_ends):
+                if e == outage:
+                    continue
+                limit = float(ratings[e])
+                flow = Continuous(f"line[{scenario},{e},{t}]", -limit, limit)
+                model.add_constraint(angles[tail] - angles[head] == float(self.reactance[e]) * flow,
+                                     label=f"dc_flow[{scenario},{e},{t}]")
+                incidence[tail].append(flow)
+                incidence[head].append(-flow)
+            by_bus = dict(zip(active, injections))
+            for b, flows in enumerate(incidence):
+                if b != self.slack:
+                    model.add_constraint(quicksum(flows) == by_bus.get(b, 0), label=f"dc_balance[{scenario},{b},{t}]")
+
+        if None in self.angle_scenarios:
+            angle_flows(None, self.limits)
+        else:
+            for line_index, limit in enumerate(self.limits):
+                if np.isfinite(limit):
+                    limits(self.ptdf[line_index], limit, f"flow[{line_index},{t}]")
         for c, k in enumerate(self.outages):
+            if k in self.angle_scenarios:
+                angle_flows(k, self.emergency)
+                continue
             for line_index, limit in enumerate(self.emergency):
                 # With no flow moving onto line l the post-outage flow is the base flow, and
                 # the row still binds when the emergency limit is below the normal one.
                 if line_index != k and np.isfinite(limit) and (k in self.outage_ptdf or self.lodf[line_index, c] != 0 or limit < self.limits[line_index]):
-                    # The factors are combined first, so that terms which cancel leave no residue.
                     factors = (self.outage_ptdf[k][line_index] if k in self.outage_ptdf
                                else self.ptdf[line_index] + self.lodf[line_index, c] * self.ptdf[k])
                     limits(factors, limit, f"security[{line_index},{k},{t}]")

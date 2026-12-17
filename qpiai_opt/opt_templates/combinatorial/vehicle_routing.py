@@ -66,9 +66,9 @@ class VehicleRouting(Template):
                  pickups_deliveries=None, energy=None, battery_capacity=None, stations=None,
                  charging_rate=0.0):
         matrix = float_array(distances, "distances")
-        n = len(matrix)
-        if matrix.shape != (n, n) or np.isnan(matrix).any() or np.isneginf(matrix).any():
+        if matrix.ndim != 2 or matrix.shape[0] != matrix.shape[1] or np.isnan(matrix).any() or np.isneginf(matrix).any():
             raise ValueError("distances must be a square matrix of real numbers or inf")
+        n = matrix.shape[0]
         self.allowed = np.isfinite(matrix) & ~np.eye(n, dtype=bool)
         self.distances = np.where(self.allowed, matrix, 0.0)
         self.demands = real_array(demands, "demands", ndim=1, nonnegative=True)
@@ -101,7 +101,11 @@ class VehicleRouting(Template):
         if self.service.shape != (n,):
             raise ValueError("service_times needs one value per node")
         times = matrix if travel_times is None else float_array(travel_times, "travel_times")
-        if times.shape != (n, n) or np.isnan(times).any() or (np.where(self.allowed, times, 0) < 0).any():
+        if (self.timed or travel_times is not None) and (
+            times.shape != (n, n) or np.isnan(times).any() or (times[self.allowed] < 0).any()
+        ):
+            if travel_times is None:
+                raise ValueError("With time windows, provide travel_times when distances contains negative travel costs")
             raise ValueError("travel_times must be a non-negative square matrix")
         self.travel = np.where(self.allowed, times, 0.0)
 

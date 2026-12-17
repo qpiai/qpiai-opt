@@ -26,7 +26,7 @@ from .._numeric import (
     fsum_by_key,
     is_finite_real,
 )
-from ..opt_modeller import Expression, Model
+from ..opt_modeller import Expression, Model, Term
 from ..opt_modeller.utils.exceptions import InvalidExpressionError, NumericalStabilityError
 from ._linear_file import _linear_solve_objective, _normalize_linear_objective
 from .client import Client
@@ -401,7 +401,7 @@ def _model_polynomial(model: Model, problem_class: str) -> _Polynomial:
         polynomial = _qubo_polynomial(validated)
         return polynomial
     if problem_class == "HUBO":
-        terms = model.to_hubo_dict()
+        terms = model._to_hubo_dict(allow_rounded_offset=True)
         names = list(model.hubo_variable_names)
         polynomial = _Polynomial(
             terms={tuple(map(str, term)): float(value) for term, value in terms.items() if term},
@@ -608,11 +608,17 @@ def _attach_local_linear_info(
 
     if any(marker in result.model_status.lower() for marker in ("model error", "solve error", "load error")):
         result.status = "failed"
+    if termination == "optimal" and result.status == "failed" and result.solution is None:
+        if hasattr(result, "error_message"):
+            result.error_message = "HiGHS reported an optimum but returned no feasible assignment. Rescale or reformulate the model."
+            result.best_bound = None
+            result.optimality_gap = None
     if (
         result.status == "feasible"
+        and termination == "optimal"
         and result.objective is not None
         and getattr(result, "best_bound", None) is not None
-        and _bound_matches(result.objective, result.best_bound, problem_class=result.problem_class)
+        and _bound_matches(result.objective, result.best_bound, problem_class=result.problem_class, sense=result.sense)
     ):
         result.status = "optimal"
     usable = result.solution is not None and result.status in {"optimal", "feasible", "unbounded"}
@@ -724,6 +730,27 @@ def _normalized_linear_solution(
     with np.errstate(invalid="ignore", over="ignore"):
         for bounds in (arrays.row_lower, arrays.row_upper):
             near_bound |= np.isfinite(bounds) & (np.abs(activities - bounds) <= errors)
+    noninteger_columns = ~np.isin(arrays.integrality, (1, 3))
+    if not np.all(noninteger_columns):
+        row_count = len(activities)
+        columns = np.repeat(noninteger_columns, np.diff(arrays.matrix.indptr))
+        discrete = np.bincount(arrays.matrix.indices[columns], minlength=row_count) == 0
+        outside = (activities < arrays.row_lower) | (activities > arrays.row_upper)
+        fractional = arrays.matrix.data != np.trunc(arrays.matrix.data)
+        integer_rows = np.bincount(arrays.matrix.indices[fractional], minlength=row_count) == 0
+        exact_dot = integer_rows & (absolute_products < 2**52)
+        if np.any(discrete & outside & exact_dot):
+            return None
+        check_exact = discrete & ~exact_dot & (outside | near_bound)
+        if np.any(check_exact):
+            rows = arrays.matrix.tocsr()
+            for index in np.flatnonzero(check_exact):
+                start, stop = rows.indptr[index:index + 2]
+                parts = list(zip(rows.data[start:stop], values[rows.indices[start:stop]]))
+                lower, upper = arrays.row_lower[index], arrays.row_upper[index]
+                if ((math.isfinite(lower) and finite_sum_products(parts, [-lower]) < 0)
+                        or (math.isfinite(upper) and finite_sum_products(parts, [-upper]) > 0)):
+                    return None
     uncertain = (~np.isfinite(activities) | ~np.isfinite(errors) | (errors > tolerance * scales * 0.125)
                  | (near_bound & (errors > tolerance)))
     if np.any(uncertain):
@@ -1013,9 +1040,66 @@ def _validate_linear_numeric_range(arrays: _LinearArrays) -> None:
         _validate_finite_magnitude(upper, name)
 
 
+def _tighten_integral_rows(arrays: _LinearArrays) -> None:
+    """Normalize rows on a representable integer lattice before HiGHS applies tolerances."""
+
+    matrix = arrays.matrix
+    continuous = ~np.isin(arrays.integrality, (1, 3))
+    if continuous.all() or not matrix.nnz:
+        return
+    row_count = matrix.shape[0]
+    continuous_entries = np.repeat(continuous, np.diff(matrix.indptr))
+    discrete_rows = np.bincount(matrix.indices[continuous_entries], minlength=row_count) == 0
+    discrete_rows &= np.isfinite(arrays.row_lower) | np.isfinite(arrays.row_upper)
+    if not np.any(discrete_rows):
+        return
+
+    fractional_entries = matrix.data != np.trunc(matrix.data)
+    fractional_rows = np.bincount(matrix.indices[fractional_entries], minlength=row_count) > 0
+    integral = discrete_rows & ~fractional_rows
+    lower, upper = arrays.row_lower.copy(), arrays.row_upper.copy()
+    lower[integral] = np.ceil(lower[integral])
+    upper[integral] = np.floor(upper[integral])
+    fractional = np.flatnonzero(discrete_rows & fractional_rows)
+    row_matrix = matrix.tocsr() if len(fractional) else None
+    modified = False
+    for row in fractional:
+        start, stop = row_matrix.indptr[row:row + 2]
+        coefficients = [float(value).as_integer_ratio() for value in row_matrix.data[start:stop]]
+        denominator = max(d for _, d in coefficients)
+        integers = [n * (denominator // d) for n, d in coefficients]
+        divisor = math.gcd(*integers)
+        normalized = [i // divisor for i in integers]
+        if max(map(abs, normalized)) >= LOCAL_LARGE_MATRIX_VALUE:
+            continue
+        step = Fraction(divisor, denominator)
+        lo = math.ceil(Fraction(float(lower[row])) / step) if math.isfinite(lower[row]) else -math.inf
+        hi = math.floor(Fraction(float(upper[row])) / step) if math.isfinite(upper[row]) else math.inf
+        if any(abs(value) >= LOCAL_FINITE_VALUE_LIMIT or float(value) != value
+               for value in (lo, hi) if not isinstance(value, float)):
+            continue
+        row_matrix.data[start:stop] = normalized
+        lower[row], upper[row] = lo, hi
+        modified = True
+
+    impossible = lower > upper
+    if impossible.any():
+        if row_matrix is None:
+            row_matrix = matrix.tocsr()
+        row_matrix.data[np.repeat(impossible, np.diff(row_matrix.indptr))] = 0
+        row_matrix.eliminate_zeros()
+        lower[impossible], upper[impossible] = 1, math.inf
+        modified = True
+    if modified:
+        arrays.matrix = row_matrix.tocsc()
+    arrays.row_lower, arrays.row_upper = lower, upper
+
+
 def _validated_linear_arrays(
     data: Mapping[str, Any], *, allow_empty: bool = False
 ) -> _LinearArrays:
+    if data.get("sos"):
+        raise ValueError("Matrix contains SOS constraints. Export it with for_milp=True before solving.")
     try:
         raw_objective = np.asarray(data["objective"])
     except (TypeError, ValueError) as exc:
@@ -1056,8 +1140,8 @@ def _validated_linear_arrays(
         ) from exc
     if (
         len(names) != objective.size
-        or len(names) != len(set(names))
         or any(not isinstance(name, str) or not name for name in names)
+        or len(names) != len(set(names))
     ):
         raise ValueError(
             "variable_names must contain one unique non-empty string per objective coefficient"
@@ -1087,6 +1171,7 @@ def _validated_linear_arrays(
         offset=float(offset),
     )
     _validate_linear_numeric_range(arrays)
+    _tighten_integral_rows(arrays)
     arrays.objective, arrays.offset = _normalize_linear_objective(
         arrays.objective, arrays.offset, names, arrays.lower_bounds, arrays.upper_bounds, arrays.integrality,
         equalities=(arrays.matrix, arrays.row_lower, arrays.row_upper),
@@ -1166,8 +1251,14 @@ class LocalProvider:
                     raise NumericalStabilityError("The QP objective cannot be scaled into the solver's numeric range")
                 qp_source = problem
                 problem = deepcopy(problem)
-                terms = problem.objective.to_terms()
-                problem.objective = math.ldexp(1.0, exponent) * Expression(terms=terms)
+                terms = [
+                    Term._from_contributions(
+                        [math.ldexp(value, exponent) for value in term._coefficient_contributions],
+                        term.variables,
+                    )
+                    for term in problem.objective._grouped_terms()
+                ]
+                problem.objective = Expression(terms=terms)
         started = time.monotonic()
         result, source_objective = run(time_limit, mip_rel_gap, node_limit)
         if qp_source is not None and result.objective is not None and result.solution is not None:
@@ -1178,7 +1269,7 @@ class LocalProvider:
             if source_model is not None and result.solution is not None:
                 value = source_model.evaluate_objective(result.solution)
                 if value != result.objective:
-                    if result.best_bound == result.objective:
+                    if result.info().optimality_proven and result.best_bound is not None:
                         result.best_bound = value
                     result.objective = value
                     result.optimality_gap = _source_relative_gap(value, result.best_bound)
@@ -1238,7 +1329,7 @@ class LocalProvider:
                         [source.offset],
                     )
             if bound is not None:
-                if objective == bound:
+                if info.optimality_proven or objective == bound:
                     result.best_bound = result.objective
                 else:
                     shifted = source.affine_constant + offset_correction + Fraction(bound) / (1 << source.shift)

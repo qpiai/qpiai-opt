@@ -69,7 +69,7 @@ class IsingProblem(BaseModel):
         if not isinstance(model, Model):
             raise TypeError("from_model expects a qpiai_opt.opt_modeller.Model")
         with model._compilation_transaction():
-            problem = cls(**model.to_ising_dict(**compile_options))
+            problem = cls(**model._to_ising_dict(allow_rounded_offset=True, **compile_options))
             problem._source_model = deepcopy(model)
             problem._compiled_terms = problem._term_state(copy=True)
             return problem

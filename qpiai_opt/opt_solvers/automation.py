@@ -13,7 +13,6 @@ from pydantic import (
     TypeAdapter,
     WithJsonSchema,
     field_validator,
-    model_validator,
 )
 
 from .._numeric import DEFAULT_FEASIBILITY_TOLERANCE
@@ -99,42 +98,6 @@ class _PlatformRouting(BaseModel):
     def validate_classical_tier(cls, value):
         Client._routing_fields(None, value)
         return value
-
-
-_PLATFORM_MODE_PATTERN = "^[Pp][Ll][Aa][Tt][Ff][Oo][Rr][Mm]$"
-
-
-class _SolveRequest(_PlatformRouting, _InspectRequest):
-    mode: str = Field(default="local", pattern=r"^(?:[Ll][Oo][Cc][Aa][Ll]|[Pp][Ll][Aa][Tt][Ff][Oo][Rr][Mm]|[Aa][Uu][Tt][Oo])$")
-    allow_platform: bool = False
-    time_limit: float | None = Field(default=None, gt=0, allow_inf_nan=False)
-    mip_rel_gap: float | None = Field(default=None, ge=0, allow_inf_nan=False)
-    node_limit: int | None = Field(default=None, gt=0)
-    num_reads: int | None = Field(default=None, gt=0)
-    num_sweeps: int | None = Field(default=None, gt=0)
-    seed: int | None = Field(default=None, ge=0, le=2**32 - 1)
-
-    # solve() accepts hardware and tier only with mode 'platform'; the schema says so too.
-    model_config = ConfigDict(
-        extra="forbid",
-        json_schema_extra={
-            "anyOf": [
-                {"properties": {"mode": {"pattern": _PLATFORM_MODE_PATTERN}}, "required": ["mode"]},
-                {"properties": {"hardware": {"type": "null"}, "tier": {"type": "null"}}},
-            ]
-        },
-    )
-
-    @field_validator("mode", mode="before")
-    @classmethod
-    def normalize_mode(cls, value):
-        return value.lower() if isinstance(value, str) else value
-
-    @model_validator(mode="after")
-    def validate_routing(self):
-        if self.mode != "platform" and (self.hardware is not None or self.tier is not None):
-            raise ValueError("hardware and tier choose where QpiAI Platform runs a job; they require mode 'platform'")
-        return self
 
 
 class _SubmitRequest(_PlatformRouting, _InspectRequest):
@@ -422,6 +385,7 @@ def status(client: Client, job_id: str) -> dict[str, Any]:
         "status": job.normalized_status.value,
         "raw_status": job.status,
         "error": job.error,
+        "execution_mode": job.execution_mode,
         **_platform_execution(job),
     }
 
@@ -563,6 +527,7 @@ def schemas() -> dict[str, Any]:
     from ..quantum.types import (
         WarmStart as QuantumWarmStart,
     )
+    from ._quantum_requests import _SolveRequest
     from .hubo.models import SolveResult as HUBOSolveResult
     from .milp.models import SolveResult as MILPSolveResult
     from .qubo.models import SolveResult as QUBOSolveResult

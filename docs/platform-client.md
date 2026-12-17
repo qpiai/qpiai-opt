@@ -446,7 +446,10 @@ payload = job.model_dump(mode="json")
 | `cancellation_reason` | `str \| None` | Cancellation detail when supplied. |
 | `credits_used`, `credits_reserved` | `int \| None` | Non-negative charged and reserved credits when supplied. |
 | `compute_resource_id` | `str \| None` | Resource the job was assigned to. |
-| `hardware`, `solver_tier`, `hardware_label`, `execution_mode` | `str \| None` | Hardware category, solver tier (`"QPU"` for quantum jobs), hardware description, and shared or dedicated allocation, as the platform recorded them. |
+| `execution_mode` | `Literal["platform"]` | Jobs returned by `Client` run on QpiAI Platform. |
+| `hardware`, `hardware_label` | `str \| None` | Recorded hardware category (`"cpu"`, `"gpu"`, or `"qpu"`) and hardware description. |
+| `tier`, `solver_tier` | `str \| None` | `tier` is the recorded classical solver tier. On QPU jobs it is `None`. `solver_tier` retains the backend value for compatibility. |
+| `allocation` | `Literal["shared", "dedicated"] \| None` | Recorded platform allocation. |
 | `qos_job_ids` | `list[str]` | IDs of the device jobs that a QPU job started, in submission order; empty otherwise. |
 
 `job.normalized_status` maps the raw `status` to `JobStatus.PENDING`, `RUNNING`, `COMPLETED`, `FAILED`, `CANCELLED`, or `UNKNOWN`. It does not modify the raw field.
